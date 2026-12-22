@@ -19,11 +19,14 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 try {
   const root = document.getElementById('root');
   const mod = await import('/pet/whale/figure.js');
+  const q = new URLSearchParams(location.search);
+  const scheme = q.get('scheme') || 'deepseek';
+  const prefix = q.get('prefix') || '';
   const bounds = { W: 560, H: 560, floorY: 560, S: 2 };
   const host = { root, bounds: () => bounds, emit: () => {}, sound: () => {} };
   const base = new URL('/pet/whale/', location.href);
-  await log('creating body...');
-  const body = await mod.createWhaleBody(base, { kit, host, scheme: 'deepseek', start: { x: 280, facing: 1 } });
+  await log('creating body scheme=' + scheme);
+  const body = await mod.createWhaleBody(base, { kit, host, scheme, start: { x: 280, facing: 1 } });
   await log('body ready, words=' + JSON.stringify(body.words));
   const cv = () => root.querySelector('canvas');
   let frame = 0;
@@ -44,7 +47,7 @@ try {
     body.do('neutral'); step(12);
     body.place(280, 1);
     body.do(e); step(e === 'cry' ? 26 : 20);
-    await shot('expr_' + e + '.png');
+    await shot(prefix + 'expr_' + e + '.png');
     await log('expr ' + e);
   }
   // 2. special modes / motions as frame sequences
@@ -52,7 +55,7 @@ try {
     body.do('neutral'); step(12); body.place(280, 1); step(pre);
     if (word) { body.do(word); if (settle) step(10); }
     for (let i = 0; i < frames; i++) {
-      await shot(`seq_${name}_${String(i).padStart(2, '0')}.png`);
+      await shot(`${prefix}seq_${name}_${String(i).padStart(2, '0')}.png`);
       step(stepEach, dt);
     }
     await log('seq ' + name);

@@ -21,7 +21,7 @@ headtest.py
 
 # 渲染中间产物与无头浏览器配置
 render/out/
-render/prof2/
+render/prof*/
 
 # Python
 __pycache__/
