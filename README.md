@@ -43,14 +43,14 @@ build/
   out/icon_whale.ico / icon_gpt.ico       # 应用图标（exe 当前用 icon_whale.ico）
   out/manifest_<pack>.json
 render/
-  server.cjs                  # 本地渲染工坊 HTTP 服务（127.0.0.1:17890）
+  server.cjs                  # 本地渲染工坊 HTTP 服务（127.0.0.1:17890；通过环境变量 COOPANION_PET_ROOT 指定角色资源目录）
   index.html                  # 无头 Chrome 渲染页（支持 ?scheme=chatgpt&prefix=gpt/）
 docs/                         # 预览图与文档（PLAN_v2.md、光标一览、界面预览）
 ```
 
 ## 构建步骤
 
-1. **（可选）重跑角色渲染**：`node render/server.cjs`，用无头 Chrome 打开
+1. **（可选）重跑角色渲染**：设置环境变量 `COOPANION_PET_ROOT` 指向本机 Coopanion 的角色 Web 资源目录（安装路径因机器而异，不写入仓库），运行 `node render/server.cjs`，用无头 Chrome 打开
    `http://127.0.0.1:17890/index.html?scheme=deepseek&prefix=`（鲸鱼）或 `?scheme=chatgpt&prefix=gpt/`（GPT），
    等待自动落盘到 `render/out/`、`render/out/gpt/`；若已有 `render/out` 可跳过。
 2. **合成图稿**：`python build/make_assets.py`（或 `python build/make_assets.py whale` / `gpt`），产出 `build/design/<pack>/`。
