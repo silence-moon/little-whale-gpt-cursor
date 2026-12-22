@@ -1,6 +1,6 @@
 # Cursor Skins · Windows 个性化鼠标光标皮肤
 
-基于自研流水线生成的 Windows 鼠标光标皮肤（CUR 静态 / ANI 动态），配套单文件 WinForms 应用：内嵌两套角色资源、启动自动跟随系统语言、一键应用、自动备份、可还原。
+基于自研流水线生成的 Windows 鼠标光标皮肤（CUR 静态 / ANI 动态），配套单文件 WinForms 应用：内嵌两套角色资源、运行期实时跟随中英文输入态、一键应用、自动备份、可还原。
 
 ## 当前版本：v2 · 双角色双语言
 
@@ -9,8 +9,8 @@
 | 中文（zh-*） | `whale` | Coopanion 小鲸鱼（蓝发女仆鲸娘） | 蓝紫 `#6E8CFF` / `#3E5BF0` | 中文 · 深蓝主题 |
 | 其他（en 等） | `gpt` | Coopanion `chatgpt` scheme（银白女仆） | 橙 `#F2702D`（外圈/描边暖色） | English · 暖橙主题 |
 
-- **自动跟随**：启动时调用 `GetUserDefaultUILanguage()` 判定主语言，zh → whale，其他 → gpt。
-- **手动锁定**：顶部三态分段控件「自动 / 中文·小鲸鱼 / EN·GPT」，选择写入 `HKCU\Software\CursorSkins\Mode`（`auto` / `whale` / `gpt`），重启后保留。
+- **实时自动跟随（默认 `auto`）**：程序运行期间约每 120ms 侦测一次前台窗口的输入态——`GetKeyboardLayout` 非中文键盘布局 → `gpt`；中文布局（如 0x0804）则用 `ImmGetDefaultIMEWnd` + `WM_IME_CONTROL / IMC_GETCONVERSIONMODE` 读转换模式，`IME_CMODE_NATIVE (0x0001)` 置位 → 中文 `whale`，否则英文 `gpt`。已点过「应用」的情况下，输入态变化后会自动 `SwitchPack` + `ApplyCursors`（写注册表 15 项 + `SetSystemCursor`），约 0.1–0.25s 内把系统光标实时换成对应角色，无需重新点应用。读不到状态（超时/异常）保持上次角色；本程序自身窗口无文本焦点时 IME 常为默认 0，仅在明确为中文态时才采信，避免点一下本窗口就误切英文。
+- **手动锁定**：顶部三态分段控件「自动 / 中文·小鲸鱼 / EN·GPT」，选择写入 `HKCU\Software\CursorSkins\Mode`（`auto` / `whale` / `gpt`），重启后保留。选择 `whale` / `gpt` 即固定该角色、不再自动跟随；重新点「自动」立即恢复跟随当前输入态。
 - **已启用时切换**：点标签立即把系统光标换成对应包（备份只在首次写入，仍可一键还原到最初系统方案）。
 - **单 exe 内嵌两套**：`out/LittleWhaleCursor.exe` 约 9.6 MB，内嵌 30 个光标文件（2×15）+ 96 张界面帧 + 2 张角色头像，不依赖外部文件。
 - **小尺寸简化帧**：每个槽位 32/48px 用简化帧（去发丝/围裙细节、加粗描边、裁剪头部），64/96px 用完整帧；CUR 内嵌 32/48/64/96 四档。
@@ -67,6 +67,11 @@ docs/                         # 预览图与文档（PLAN_v2.md、光标一览�
   - 点「自动」→ Mode=auto，仍跟随系统（中文 → whale）；
   - 点「恢复系统光标」→ 15 项注册表值全部回到 `C:\Windows\cursors\aero_*` 默认，备份文件删除，真实光标恢复白色系统箭头；
   - 锁定 GPT 后重启应用 → 仍以 GPT 包启动（标题 `GPT Cursor · Cursor Skins`）。
+- 实时中英文跟随实测（2026-12-22，自建 IME 切换测试器在聚焦文本框内交替 `ImmSetConversionStatus(0x401 / 0x0)`，1200ms 一轮）：
+  - 自动模式下测试器由中文 0x401 → 英文 0x0：标题 `小鲸鱼光标 · Cursor Skins` → `GPT Cursor · Cursor Skins`、注册表 Arrow 由 `pack\whale\01_arrow.cur` → `pack\gpt\01_arrow.cur`，约 20–130ms 内完成；反向 0x0 → 0x401 同理切回鲸鱼，连续 9+ 轮全部对齐，`Mode` 保持 `auto`。
+  - 用 `GetCursorInfo` 抓真实系统 I-beam 位图：英文态为橙色 GPT（橙色像素 78、蓝色 0），中文态为蓝色小鲸鱼（蓝色像素 204、橙色 0），证明实际系统光标（不只是界面预览）随输入态改变。
+  - 手动锁定「EN·GPT」后测试器持续切 0x401/0x0，标题与 Arrow 始终保持 gpt；锁定「中文·小鲸鱼」同理保持 whale；点回「自动」后立即恢复随输入态翻转。
+  - 说明：本机唯一键盘布局为 `00000804`（微软拼音），切「中/英」不改变 HKL，只能靠 IME conversion mode 判定；若系统安装并切到英文键盘布局（HKL 主语言非 0x04）则直接判为英文 `gpt`。
 
 ## 技术备忘
 
@@ -75,9 +80,11 @@ docs/                         # 预览图与文档（PLAN_v2.md、光标一览�
 - 小尺寸（32/48）热点由 384 设计坐标线性换算，`encode_cursors.py` 编码后逐尺寸校验热点落在不透明像素上；C# 端热点标注用同一比例。
 - 编译源码含中文，响应文件需 `/codepage:65001`。
 - 资源名：`cur.<pack>.<id>`、`ui.<pack>.<id>.<ii>`、`hero.<pack>`；改 `build.rsp` 时与 C# 内 `Res(...)` 保持一致。
+- 输入态侦测：`GetWindowThreadProcessId(fg)` 取前台线程 → `GetKeyboardLayout(tid)`（低 16 位为主语言 ID，`& 0x3FF == 0x04` 即中文）→ `ImmGetDefaultIMEWnd(fg)` 取 IME 默认窗口 → `SendMessageTimeout(..., WM_IME_CONTROL=0x0283, IMC_GETCONVERSIONMODE=0x0001, ..., SMTO_ABORTIFHUNG, 80ms, out mode)`，`mode & IME_CMODE_NATIVE (0x0001)` 判断中/英。跨进程读取可用；`SendMessageTimeout` 避免输入法卡死时阻塞 UI 线程；当 `_mode != "auto"` 时仍更新 `_inputPack` 但不应用，切回自动立即取用最新值。
 
 ## 已知限制
 
 - 跨注销/重启后系统是否自动按注册表方案加载光标未实测（应用重启后的包记忆已验证）。
 - 应用图标固定为鲸鱼 ico（`/win32icon` 不支持按包切换）。
+- 实时跟随依据「当前前台窗口」的输入法状态：切到不同程序时才更新；若目标程序为标准 IMM32 输入法（微软拼音等）可正常读到；个别自绘/TSF 专用输入法、以管理员身份运行而本程序非管理员的窗口可能读不到状态，此时保持上一次角色。需要固定某一角色时点顶部手动标签即可。
 - 角色素材源自 Coopanion 内置资源二次合成，仅限自用/内部分享；对外发布需先确认素材授权。

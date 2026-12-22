@@ -238,6 +238,23 @@ namespace LittleWhaleCursor
         [DllImport("kernel32.dll")]
         private static extern ushort GetSystemDefaultUILanguage();
 
+        // ---- 实时输入语言 / IME 状态探测 ----
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetKeyboardLayout(uint idThread);
+        [DllImport("imm32.dll")]
+        private static extern IntPtr ImmGetDefaultIMEWnd(IntPtr hWnd);
+        [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern IntPtr SendMessageTimeoutPtr(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);
+
+        private const uint WM_IME_CONTROL = 0x0283;
+        private const int IMC_GETCONVERSIONMODE = 0x0001;
+        private const int IME_CMODE_NATIVE = 0x0001;   // 中文（母语）输入态；为 0 则是英文/字母数字态
+        private const uint SMTO_ABORTIFHUNG = 0x0002;
+
         private const string CursorsReg = @"Control Panel\Cursors";
         private const string AppReg = @"Software\CursorSkins";
         private const uint SPI_SETCURSORS = 0x0057;
@@ -268,6 +285,8 @@ namespace LittleWhaleCursor
         private PackDef _whaleDef, _gptDef, _p;
         private string _pack = "whale";          // 当前预览/生效包
         private string _mode = "auto";           // auto | whale | gpt
+        private string _inputPack = "whale";     // 实时探测到当前输入语言对应的包（zh→whale，en→gpt）
+        private long _lastLangPollMs = -1000;    // 上次输入语言轮询时刻（_clock 毫秒）
         private string _appliedPack = null;      // 注册表里当前应用的包（null = 未应用）
         private List<Slot> _slots;
         private readonly Dictionary<string, Image> _uiCache = new Dictionary<string, Image>();
@@ -309,6 +328,7 @@ namespace LittleWhaleCursor
                     _cardRects[r * 5 + c] = new Rectangle(GX + c * (CARDW + GAPX), GY + r * (CARDH + GAPY), CARDW, CARDH);
 
             LoadMode();
+            _inputPack = DetectSystemPack();   // 启动初值：系统 UI 语言；运行期由 PollInputLanguage 实时更新
             _pack = EffectivePack();
             _p = _pack == "gpt" ? _gptDef : _whaleDef;
             Text = _p.WindowTitle;
@@ -321,8 +341,19 @@ namespace LittleWhaleCursor
             if (initArrow != null) Cursor = initArrow;
 
             _timer.Interval = 45;
-            _timer.Tick += delegate { Invalidate(); };
+            _timer.Tick += delegate { OnTick(); };
             _timer.Start();
+        }
+
+        private void OnTick()
+        {
+            long now = _clock.ElapsedMilliseconds;
+            if (now - _lastLangPollMs >= 120)
+            {
+                _lastLangPollMs = now;
+                PollInputLanguage();
+            }
+            Invalidate();
         }
 
         // ================================================================ 语言 / 模式
@@ -369,10 +400,81 @@ namespace LittleWhaleCursor
             catch { }
         }
 
+        // 查询某窗口当前输入语言桶：1 = 中文输入态，0 = 英文/非中文输入态，-1 = 无法判断（保持上次状态）
+        private static int QueryInputBucket(IntPtr fg)
+        {
+            try
+            {
+                uint pid; uint tid = GetWindowThreadProcessId(fg, out pid);
+                if (tid == 0) return -1;
+                IntPtr hkl = GetKeyboardLayout(tid);
+                if (hkl == IntPtr.Zero) return -1;
+                uint langId = (uint)(hkl.ToInt64() & 0xFFFF);
+                uint primary = langId & 0x3FF;
+                if (primary != 0x04) return 0;              // 非中文键盘布局（英文 US 等）→ EN
+                IntPtr ime = ImmGetDefaultIMEWnd(fg);       // 中文布局：再看 IME 是「中」还是「英」
+                if (ime != IntPtr.Zero)
+                {
+                    IntPtr res;
+                    IntPtr ok = SendMessageTimeoutPtr(ime, WM_IME_CONTROL, (IntPtr)IMC_GETCONVERSIONMODE, IntPtr.Zero, SMTO_ABORTIFHUNG, 80, out res);
+                    if (ok != IntPtr.Zero)
+                    {
+                        int mode = res.ToInt32();
+                        return ((mode & IME_CMODE_NATIVE) != 0) ? 1 : 0;
+                    }
+                }
+                return -1;
+            }
+            catch { return -1; }
+        }
+
+        // 实时侦测前台窗口的中英文输入态；自动模式下立即把皮肤切到对应角色包（并同步系统光标）
+        private void PollInputLanguage()
+        {
+            try
+            {
+                IntPtr fg = GetForegroundWindow();
+                if (fg == IntPtr.Zero) return;
+                uint pid; GetWindowThreadProcessId(fg, out pid);
+                int b = QueryInputBucket(fg);
+                if (b < 0) return;
+                bool own = (pid == (uint)Process.GetCurrentProcess().Id);
+                // 本程序窗口没有文本输入焦点，IME 状态常为默认 0；此时只在明确为中文态时采信，避免点一下本窗口就误切英文
+                if (own && b != 1) return;
+                string cur = b == 1 ? "whale" : "gpt";
+                if (cur == _inputPack) return;
+                _inputPack = cur;
+                if (_mode != "auto") return;               // 手动锁定（中文·小鲸鱼 / EN·GPT）时不自动切
+                ApplyAutoPack(cur);
+            }
+            catch { }
+        }
+
+        private void ApplyAutoPack(string target)
+        {
+            if (target != _pack) SwitchPack(target);
+            if (_appliedPack != null)
+            {
+                string msg;
+                if (ApplyCursors(target, out msg))
+                {
+                    _appliedPack = IsAppliedPack();
+                    _statusGood = true;
+                    _status = DefOf(target).StatusApplied;
+                }
+                else
+                {
+                    _statusGood = false;
+                    _status = DefOf(target).StatusApplyFail + msg;
+                }
+            }
+            Invalidate();
+        }
+
         private string EffectivePack()
         {
             if (_mode == "whale" || _mode == "gpt") return _mode;
-            return DetectSystemPack();
+            return _inputPack;
         }
 
         private PackDef DefOf(string pack) { return pack == "gpt" ? _gptDef : _whaleDef; }
