@@ -1,6 +1,15 @@
 # v2 规划 · 双角色双语言光标包
 
-> 状态：**决策已确认（2026-12-22）**，按本动工。
+> 状态：**已完成并验收（2026-12-22）**。单 exe 双包（whale 蓝 / gpt 橙）、自动跟随系统语言 + 手动三态锁定、32/48 简化帧。
+
+## 9. 完成情况（2026-12-22）
+
+- 素材：`render/out/gpt/` 157 帧（19 表情 + 138 动作），`?scheme=chatgpt&prefix=gpt/`。
+- 图稿：`build/design/whale|gpt/<id>/frame_XX.png`（384px）+ `frame_small_XX.png`（96px 简化：crop=mini、无淡化、加粗外圈/描边）。
+- 编码：`build/out/pack/<pack>/*.cur|*.ani`（15/包）、`out/ui/<pack>/`（48 帧 + hero + cover）、`icon_<pack>.ico`、`manifest_<pack>.json`。
+- 应用：`app/LittleWhaleCursor.cs` 双包化 —— `PackDef` 承载每包配色与双语文案；资源名 `cur.<pack>.<id>` / `ui.<pack>.<id>.<ii>` / `hero.<pack>`；数据目录 `%LOCALAPPDATA%\CursorSkins\pack\<pack>`；备份 `original.txt` 两包共用；`GetUserDefaultUILanguage()` 判语言；`HKCU\Software\CursorSkins\Mode` 存 `auto|whale|gpt`；已启用时切标签立即换系统光标；窗口内指针显示当前包箭头。
+- 产物：`build/out/LittleWhaleCursor.exe` ≈ 9.6 MB（130 条嵌入资源）。
+- 验收：`build/test_v2.ps1` 全通过（见 README「运行与验收」）；锁 GPT 重启记忆通过。
 
 ## 8. 已确认决策
 

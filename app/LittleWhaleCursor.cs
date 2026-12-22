@@ -1,6 +1,6 @@
-﻿// 小鲸鱼光标 · Little Whale Cursor
-// 单文件 WinForms 应用：内嵌 15 枚小鲸鱼光标（11 静态 CUR + 4 动态 ANI）与表情帧
-// 双击即可预览动画与真实指针；一键应用到当前 Windows 用户，自动备份、可还原。
+﻿// 小鲸鱼 & GPT 光标 · Cursor Skins (v2 双包双语言)
+// 单文件 WinForms 应用：内嵌两套 15 枚光标（whale 小鲸鱼·蓝 / gpt 银白女仆·橙）
+// 启动自动跟随系统 UI 语言（zh→whale，其他→gpt），应用内可手动锁定；首次应用自动备份，可一键还原。
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -36,15 +36,184 @@ namespace LittleWhaleCursor
     {
         public string Id;
         public string Key;
-        public string Label;
         public string Kind;      // "static" | "ani"
         public int Frames;
         public int Fps;
         public string File;
-        public string Desc;
         public float HotX;       // 设计坐标（384 参考尺寸）
         public float HotY;
         public Image[] Ui = new Image[0];
+    }
+
+    internal class PackDef
+    {
+        public string Id;
+        public string WindowTitle, Title, Subtitle;
+        public string[] Labels = new string[15];
+        public string[] Descs = new string[15];
+
+        // 配色
+        public Color BgTop, BgBot, CardTop, CardBot, CardSelTop, CardSelBot, CardHovTop, CardHovBot;
+        public Color Accent, AccentDeep, Btn1, Btn2, Btn1H, Btn2H, Btn1P, Btn2P, Hero1, Hero2;
+        public Color TextDim, TextSoft, StrokeBase, StrokeHov, StrokeSel, SelGlow, SelGlowFill;
+        public Color Glow1, Glow2, Glow3;
+        public Color PanelTop, PanelBot, PanelStroke, TrialBg, TrialHoverBg, TrialStroke, TrialStrokeHov;
+        public Color ChipBg, ChipHoverBg, ChipText, ChipDim, ChipStroke, ChipStrokeHov;
+        public Color NoteCol, FooterCol, HintCol, StatusGood, StatusBad, LegendCol, InputTextCol, GlowPreview;
+
+        // 文案
+        public string TabAuto, TabWhale, TabGpt;
+        public string PillOn, PillOff;
+        public string TrialTitle, TrialHint, TrialInputText, TrialLinkText, TrialNoText, TrialBusyText, TrialNote1, TrialNote2;
+        public string PreviewLabel, TagAni, TagCur, BadgeAni, SubStaticFmt, SubAniFmt, InfoHotFmt;
+        public string BtnApply, BtnRestore, BtnFolder, HintDefault, Footer;
+        public string StatusApplied, StatusCheckFail, StatusApplyFail, StatusRestored, StatusFolderOk, StatusFolderFail;
+
+        public static PackDef Whale()
+        {
+            PackDef p = new PackDef();
+            p.Id = "whale";
+            p.WindowTitle = "小鲸鱼光标 · Cursor Skins";
+            p.Title = "小鲸鱼光标";
+            p.Subtitle = "Coopanion 小鲸鱼 · 15 枚表情光标 · 深蓝治愈系鼠标皮肤";
+            p.Labels = new string[] { "正常选择", "帮助选择", "后台运行", "忙碌", "精确选择", "文本选择", "手写输入", "不可用", "垂直调整", "水平调整", "对角调整一", "对角调整二", "移动", "候选选择", "链接选择" };
+            p.Descs = new string[] {
+                "小鲸鱼贴着经典指针探头微笑，最日常的「正常选择」",
+                "惊讶的小鲸鱼顶着晃动的问号徽章——「帮助选择」",
+                "小鲸鱼在后台悄悄打字，三个小球轮流跳动——「后台运行」",
+                "困困的小鲸鱼被旋转光环包围——「忙碌」",
+                "瞄准环 + 十字刻度，小鲸鱼在旁边两眼放光——「精确选择」",
+                "带衬线的蓝色 I 形光标，小鲸鱼眨眼探头——「文本选择」",
+                "金色笔尖的蓝杆钢笔，小鲸鱼在笔杆旁探头——「手写输入」",
+                "红色禁止环配上委屈的小鲸鱼——「不可用」",
+                "上下双箭头，小鲸鱼在箭头后张望——「垂直调整大小」",
+                "左右双箭头，小鲸鱼趴在箭头上方——「水平调整大小」",
+                "左上—右下对角双箭头，小鲸鱼在右上角探头——「对角调整一」",
+                "左下—右上对角双箭头，小鲸鱼眨眼——「对角调整二」",
+                "四向移动箭头 + 中心金点，小鲸鱼元气满满——「移动」",
+                "向上粗箭头，小鲸鱼托腮思考——「候选选择」",
+                "竖起食指的蓝手套，小鲸鱼在掌边探头——「链接选择」"
+            };
+            p.BgTop = Color.FromArgb(9, 13, 33); p.BgBot = Color.FromArgb(15, 23, 56);
+            p.CardTop = Color.FromArgb(26, 37, 84); p.CardBot = Color.FromArgb(18, 26, 62);
+            p.CardSelTop = Color.FromArgb(36, 52, 112); p.CardSelBot = Color.FromArgb(22, 33, 80);
+            p.CardHovTop = Color.FromArgb(31, 44, 96); p.CardHovBot = Color.FromArgb(21, 31, 72);
+            p.Accent = Color.FromArgb(110, 140, 255); p.AccentDeep = Color.FromArgb(62, 91, 240);
+            p.Btn1 = Color.FromArgb(124, 150, 255); p.Btn2 = Color.FromArgb(62, 91, 240);
+            p.Btn1H = Color.FromArgb(150, 172, 255); p.Btn2H = Color.FromArgb(96, 122, 255);
+            p.Btn1P = Color.FromArgb(84, 112, 236); p.Btn2P = Color.FromArgb(44, 68, 205);
+            p.Hero1 = Color.FromArgb(124, 150, 255); p.Hero2 = Color.FromArgb(54, 82, 232);
+            p.TextDim = Color.FromArgb(143, 163, 232); p.TextSoft = Color.FromArgb(196, 209, 250);
+            p.StrokeBase = Color.FromArgb(26, 140, 165, 255); p.StrokeHov = Color.FromArgb(70, 130, 155, 255);
+            p.StrokeSel = Color.FromArgb(210, 124, 152, 255); p.SelGlow = Color.FromArgb(34, 110, 140, 255); p.SelGlowFill = Color.FromArgb(26, 255, 255, 255);
+            p.Glow1 = Color.FromArgb(46, 77, 107, 254); p.Glow2 = Color.FromArgb(30, 64, 175, 255); p.Glow3 = Color.FromArgb(22, 255, 202, 104);
+            p.PanelTop = Color.FromArgb(23, 34, 78); p.PanelBot = Color.FromArgb(16, 24, 58); p.PanelStroke = Color.FromArgb(30, 140, 165, 255);
+            p.TrialBg = Color.FromArgb(13, 21, 52); p.TrialHoverBg = Color.FromArgb(20, 32, 76);
+            p.TrialStroke = Color.FromArgb(64, 72, 112, 220); p.TrialStrokeHov = Color.FromArgb(110, 140, 255);
+            p.ChipBg = Color.FromArgb(20, 32, 78); p.ChipHoverBg = Color.FromArgb(30, 50, 120);
+            p.ChipText = Color.FromArgb(146, 176, 255); p.ChipDim = Color.FromArgb(130, 162, 232);
+            p.ChipStroke = Color.FromArgb(40, 120, 150, 255); p.ChipStrokeHov = Color.FromArgb(130, 140, 170, 255);
+            p.NoteCol = Color.FromArgb(122, 140, 200); p.FooterCol = Color.FromArgb(100, 118, 176); p.HintCol = Color.FromArgb(122, 142, 205);
+            p.StatusGood = Color.FromArgb(160, 214, 198); p.StatusBad = Color.FromArgb(255, 150, 160);
+            p.LegendCol = Color.FromArgb(200, 212, 250); p.InputTextCol = Color.FromArgb(146, 176, 255); p.GlowPreview = Color.FromArgb(40, 86, 112, 255);
+            p.TabAuto = "自动"; p.TabWhale = "中文 · 小鲸鱼"; p.TabGpt = "EN · GPT";
+            p.PillOn = "已启用 · 小鲸鱼光标"; p.PillOff = "未启用 · 系统默认光标";
+            p.TrialTitle = "试一试 · 真实指针演示";
+            p.TrialHint = "把鼠标移到下面的区域，指针会直接变成对应的小鲸鱼光标";
+            p.TrialInputText = "在这里划过体验「文本选择」…";
+            p.TrialLinkText = "链接选择 · 点我";
+            p.TrialNoText = "× 不可用";
+            p.TrialBusyText = "忙碌中 · 转圈";
+            p.TrialNote1 = "其余光标（正常选择、帮助选择、后台运行、精确选择、手写、调整大小、移动等）会在一键应用后随鼠标场景自动出现。";
+            p.TrialNote2 = "提示：右侧大图会以 12 FPS 循环播放动态光标；点击任意卡片可单独查看。";
+            p.PreviewLabel = "实时预览"; p.TagAni = "ANI 动态"; p.TagCur = "CUR 静态"; p.BadgeAni = "动态";
+            p.SubStaticFmt = "{0} · 静态 · 32/48/64/96 px";
+            p.SubAniFmt = "{0} · 动态 {1} 帧 @ {2} FPS";
+            p.InfoHotFmt = "热点 ({0}, {1}) @32px  ·  4 档尺寸  ·  注册表项 {2}";
+            p.BtnApply = "一键应用小鲸鱼光标"; p.BtnRestore = "恢复系统光标"; p.BtnFolder = "打开光标文件夹";
+            p.HintDefault = "首次应用会自动备份当前光标\n随时可以一键还原";
+            p.Footer = "小鲸鱼表情渲染自 Coopanion 小鲸鱼形象 · 仅修改当前用户（HKCU）光标设置 · 不写系统目录，无需管理员权限";
+            p.StatusApplied = "已应用！移动鼠标，小鲸鱼就跟着你了";
+            p.StatusCheckFail = "注册表已写入，但状态校验未通过";
+            p.StatusApplyFail = "应用失败：";
+            p.StatusRestored = "已恢复原光标设置，可随时再次应用";
+            p.StatusFolderOk = "已打开光标文件所在文件夹";
+            p.StatusFolderFail = "打开失败：";
+            return p;
+        }
+
+        public static PackDef Gpt()
+        {
+            PackDef p = new PackDef();
+            p.Id = "gpt";
+            p.WindowTitle = "GPT Cursor · Cursor Skins";
+            p.Title = "GPT Cursor";
+            p.Subtitle = "Coopanion GPT maid · 15 expression cursors · warm orange skin";
+            p.Labels = new string[] { "Normal Select", "Help Select", "Working in BG", "Busy", "Precision", "Text Select", "Handwriting", "Unavailable", "Vertical Resize", "Horizontal Resize", "Diagonal 1", "Diagonal 2", "Move", "Alternate", "Link Select" };
+            p.Descs = new string[] {
+                "GPT maid peeks out beside the classic pointer — Normal Select",
+                "Surprised GPT maid under a bobbing question badge — Help Select",
+                "GPT maid typing away, three dots bouncing in turn — Working in Background",
+                "Sleepy GPT maid wrapped in a spinning ring — Busy",
+                "Aiming ring + tick marks, GPT maid wide-eyed beside it — Precision Select",
+                "Serif orange I-beam with a winking GPT maid — Text Select",
+                "Golden-nib pen with an orange barrel — Handwriting",
+                "Red forbidden ring with a sad GPT maid — Unavailable",
+                "Up-down double arrow, GPT maid peeking behind — Vertical Resize",
+                "Left-right double arrow, GPT maid resting on top — Horizontal Resize",
+                "Top-left to bottom-right double arrow — Diagonal Resize 1",
+                "Bottom-left to top-right double arrow, GPT maid winking — Diagonal Resize 2",
+                "Four-way move arrows + cream dot, GPT maid full of energy — Move",
+                "Thick up arrow with a thoughtful GPT maid — Alternate Select",
+                "Orange glove pointing up with GPT maid by the palm — Link Select"
+            };
+            p.BgTop = Color.FromArgb(24, 15, 12); p.BgBot = Color.FromArgb(46, 26, 17);
+            p.CardTop = Color.FromArgb(62, 38, 27); p.CardBot = Color.FromArgb(40, 24, 16);
+            p.CardSelTop = Color.FromArgb(104, 56, 28); p.CardSelBot = Color.FromArgb(64, 34, 17);
+            p.CardHovTop = Color.FromArgb(80, 47, 30); p.CardHovBot = Color.FromArgb(50, 29, 18);
+            p.Accent = Color.FromArgb(255, 150, 80); p.AccentDeep = Color.FromArgb(226, 96, 32);
+            p.Btn1 = Color.FromArgb(255, 162, 94); p.Btn2 = Color.FromArgb(232, 98, 38);
+            p.Btn1H = Color.FromArgb(255, 190, 134); p.Btn2H = Color.FromArgb(250, 124, 58);
+            p.Btn1P = Color.FromArgb(230, 128, 62); p.Btn2P = Color.FromArgb(188, 72, 22);
+            p.Hero1 = Color.FromArgb(255, 176, 108); p.Hero2 = Color.FromArgb(206, 82, 24);
+            p.TextDim = Color.FromArgb(228, 180, 150); p.TextSoft = Color.FromArgb(250, 226, 208);
+            p.StrokeBase = Color.FromArgb(64, 255, 150, 80); p.StrokeHov = Color.FromArgb(120, 255, 172, 112);
+            p.StrokeSel = Color.FromArgb(220, 255, 198, 132); p.SelGlow = Color.FromArgb(60, 255, 150, 80); p.SelGlowFill = Color.FromArgb(26, 255, 240, 220);
+            p.Glow1 = Color.FromArgb(56, 242, 112, 45); p.Glow2 = Color.FromArgb(34, 255, 160, 70); p.Glow3 = Color.FromArgb(24, 255, 214, 140);
+            p.PanelTop = Color.FromArgb(60, 36, 25); p.PanelBot = Color.FromArgb(38, 22, 15); p.PanelStroke = Color.FromArgb(56, 255, 150, 80);
+            p.TrialBg = Color.FromArgb(32, 19, 14); p.TrialHoverBg = Color.FromArgb(70, 40, 22);
+            p.TrialStroke = Color.FromArgb(90, 190, 110, 70); p.TrialStrokeHov = Color.FromArgb(255, 150, 80);
+            p.ChipBg = Color.FromArgb(62, 38, 26); p.ChipHoverBg = Color.FromArgb(104, 56, 28);
+            p.ChipText = Color.FromArgb(255, 186, 128); p.ChipDim = Color.FromArgb(238, 190, 152);
+            p.ChipStroke = Color.FromArgb(70, 255, 150, 80); p.ChipStrokeHov = Color.FromArgb(150, 255, 180, 120);
+            p.NoteCol = Color.FromArgb(206, 162, 134); p.FooterCol = Color.FromArgb(176, 132, 104); p.HintCol = Color.FromArgb(210, 168, 140);
+            p.StatusGood = Color.FromArgb(255, 206, 156); p.StatusBad = Color.FromArgb(255, 150, 160);
+            p.LegendCol = Color.FromArgb(250, 228, 212); p.InputTextCol = Color.FromArgb(255, 186, 128); p.GlowPreview = Color.FromArgb(44, 255, 140, 70);
+            p.TabAuto = "Auto"; p.TabWhale = "中文 · 小鲸鱼"; p.TabGpt = "EN · GPT";
+            p.PillOn = "Active · GPT Cursor"; p.PillOff = "Off · System default cursor";
+            p.TrialTitle = "Try it · live pointer demo";
+            p.TrialHint = "Hover over the areas below — the pointer turns into the real GPT cursor";
+            p.TrialInputText = "Hover here for the Text Select I-beam...";
+            p.TrialLinkText = "Link Select · hover";
+            p.TrialNoText = "× Unavailable";
+            p.TrialBusyText = "Busy · spinning";
+            p.TrialNote1 = "Other cursors (Normal, Help, Background, Precision, Pen, Resize, Move...) appear automatically once applied.";
+            p.TrialNote2 = "Tip: the large preview loops animated cursors at 12 FPS. Click any card to inspect it.";
+            p.PreviewLabel = "Live preview"; p.TagAni = "ANI 12fps"; p.TagCur = "CUR static"; p.BadgeAni = "ANIM";
+            p.SubStaticFmt = "{0} · static · 32/48/64/96 px";
+            p.SubAniFmt = "{0} · animated {1} frames @ {2} FPS";
+            p.InfoHotFmt = "Hotspot ({0}, {1}) @32px  ·  4 sizes  ·  registry {2}";
+            p.BtnApply = "Apply GPT cursors"; p.BtnRestore = "Restore cursors"; p.BtnFolder = "Open folder";
+            p.HintDefault = "First apply backs up your current cursors automatically\nYou can restore them anytime";
+            p.Footer = "GPT character rendered from Coopanion (chatgpt scheme) · current user only (HKCU) · no system files, no admin";
+            p.StatusApplied = "Applied! Move the mouse and GPT follows you";
+            p.StatusCheckFail = "Registry written, but status check failed";
+            p.StatusApplyFail = "Apply failed: ";
+            p.StatusRestored = "Original cursors restored — apply again anytime";
+            p.StatusFolderOk = "Opened the cursor folder";
+            p.StatusFolderFail = "Open failed: ";
+            return p;
+        }
     }
 
     internal class MainForm : Form
@@ -64,65 +233,61 @@ namespace LittleWhaleCursor
         private static extern bool ReleaseCapture();
         [DllImport("user32.dll")]
         private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-        private static extern int SetWindowText(IntPtr hWnd, string text);
+        [DllImport("kernel32.dll")]
+        private static extern ushort GetUserDefaultUILanguage();
+        [DllImport("kernel32.dll")]
+        private static extern ushort GetSystemDefaultUILanguage();
 
         private const string CursorsReg = @"Control Panel\Cursors";
+        private const string AppReg = @"Software\CursorSkins";
         private const uint SPI_SETCURSORS = 0x0057;
-        private const uint SPIF_UPDATEINIFILE = 0x01;
-        private const uint SPIF_SENDCHANGE = 0x02;
-
-        // ---------------- 配色
-        private static readonly Color BgTop = Color.FromArgb(9, 13, 33);
-        private static readonly Color BgBot = Color.FromArgb(15, 23, 56);
-        private static readonly Color CardTop = Color.FromArgb(26, 37, 84);
-        private static readonly Color CardBot = Color.FromArgb(18, 26, 62);
-        private static readonly Color Accent = Color.FromArgb(110, 140, 255);
-        private static readonly Color AccentDeep = Color.FromArgb(62, 91, 240);
-        private static readonly Color TextMain = Color.FromArgb(240, 244, 255);
-        private static readonly Color TextDim = Color.FromArgb(143, 163, 232);
-        private static readonly Color TextSoft = Color.FromArgb(196, 209, 250);
-        private static readonly Color Gold = Color.FromArgb(255, 202, 104);
-        private static readonly Color Green = Color.FromArgb(103, 217, 154);
 
         // ---------------- 几何
         private const int CW = 1140, CH = 752;
         private const int GX = 24, GY = 104, CARDW = 148, CARDH = 142, GAPX = 12, GAPY = 12;
         private const int RX = 828, RW = 288;
 
-        // 按钮矩形
         private readonly Rectangle[] _cardRects = new Rectangle[15];
         private readonly Rectangle _btnApply = new Rectangle(RX, 540, RW, 52);
         private readonly Rectangle _btnRestore = new Rectangle(RX, 604, 140, 40);
         private readonly Rectangle _btnFolder = new Rectangle(RX + 148, 604, 140, 40);
         private readonly Rectangle _btnMin = new Rectangle(1072, 10, 30, 28);
         private readonly Rectangle _btnClose = new Rectangle(1106, 10, 30, 28);
+        // 语言 / 角色包切换标签
+        private readonly Rectangle _tabAuto = new Rectangle(498, 14, 58, 30);
+        private readonly Rectangle _tabWhale = new Rectangle(560, 14, 122, 30);
+        private readonly Rectangle _tabGpt = new Rectangle(686, 14, 92, 30);
         // 试笔区
         private readonly Rectangle _trialInput = new Rectangle(46, 606, 318, 44);
-        private readonly Rectangle _trialLink = new Rectangle(378, 612, 132, 34);
-        private readonly Rectangle _trialNo = new Rectangle(522, 612, 108, 34);
-        private readonly Rectangle _trialBusy = new Rectangle(642, 612, 118, 34);
+        private readonly Rectangle _trialLink = new Rectangle(378, 612, 140, 34);
+        private readonly Rectangle _trialNo = new Rectangle(526, 612, 112, 34);
+        private readonly Rectangle _trialBusy = new Rectangle(646, 612, 122, 34);
         private readonly Rectangle _headerDrag = new Rectangle(0, 0, 1070, 44);
 
         // ---------------- 状态
+        private PackDef _whaleDef, _gptDef, _p;
+        private string _pack = "whale";          // 当前预览/生效包
+        private string _mode = "auto";           // auto | whale | gpt
+        private string _appliedPack = null;      // 注册表里当前应用的包（null = 未应用）
         private List<Slot> _slots;
         private readonly Dictionary<string, Image> _uiCache = new Dictionary<string, Image>();
-        private Image _hero;
+        private readonly Dictionary<string, Image> _heroes = new Dictionary<string, Image>();
         private readonly Stopwatch _clock = Stopwatch.StartNew();
         private readonly Timer _timer = new Timer();
         private int _selected = 0;
         private int _hoverCard = -1;
         private int _hoverBtn = -1;       // 0 apply, 1 restore, 2 folder
         private int _pressedBtn = -1;
+        private int _hoverTab = -1;       // 0 auto, 1 whale, 2 gpt
+        private int _pressedTab = -1;
         private bool _hoverClose, _hoverMin;
         private string _trialHover = null;
         private readonly Dictionary<string, Cursor> _trialCursors = new Dictionary<string, Cursor>();
-        private bool _applied = false;
         private string _status = "";
         private bool _statusGood = true;
 
-        private string DataDir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LittleWhaleCursor"); } }
-        private string PackDir { get { return Path.Combine(DataDir, "pack"); } }
+        private string DataDir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CursorSkins"); } }
+        private string PackDir(string pack) { return Path.Combine(Path.Combine(DataDir, "pack"), pack); }
         private string BackupPath { get { return Path.Combine(DataDir, "original.txt"); } }
 
         public MainForm()
@@ -132,51 +297,108 @@ namespace LittleWhaleCursor
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(CW, CH);
-            Text = "小鲸鱼光标 · Little Whale Cursor";
-            BackColor = BgTop;
+            BackColor = Color.FromArgb(9, 13, 33);
             try { this.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             Font = new Font("Microsoft YaHei UI", 12f, FontStyle.Regular, GraphicsUnit.Pixel);
 
+            _whaleDef = PackDef.Whale();
+            _gptDef = PackDef.Gpt();
             BuildSlots();
             for (int r = 0; r < 3; r++)
                 for (int c = 0; c < 5; c++)
                     _cardRects[r * 5 + c] = new Rectangle(GX + c * (CARDW + GAPX), GY + r * (CARDH + GAPY), CARDW, CARDH);
 
+            LoadMode();
+            _pack = EffectivePack();
+            _p = _pack == "gpt" ? _gptDef : _whaleDef;
+            Text = _p.WindowTitle;
             LoadResources();
-            EnsurePackExtracted();
-            _applied = IsApplied();
+            EnsurePackExtracted(_pack);
+            _appliedPack = IsAppliedPack();
 
             _timer.Interval = 45;
             _timer.Tick += delegate { Invalidate(); };
             _timer.Start();
         }
 
+        // ================================================================ 语言 / 模式
+        private static string DetectSystemPack()
+        {
+            try
+            {
+                ushort lang = GetUserDefaultUILanguage();
+                ushort primary = (ushort)(lang & 0x3FF);
+                if (primary == 0x04) return "whale";   // LANG_CHINESE
+                if (primary == 0) { primary = (ushort)(GetSystemDefaultUILanguage() & 0x3FF); if (primary == 0x04) return "whale"; }
+                return "gpt";
+            }
+            catch { return "whale"; }
+        }
+
+        private void LoadMode()
+        {
+            _mode = "auto";
+            try
+            {
+                using (RegistryKey k = Registry.CurrentUser.OpenSubKey(AppReg, false))
+                {
+                    if (k != null)
+                    {
+                        object v = k.GetValue("Mode", "auto");
+                        string s = v == null ? "auto" : v.ToString();
+                        if (s == "whale" || s == "gpt" || s == "auto") _mode = s;
+                    }
+                }
+            }
+            catch { }
+        }
+
+        private void SaveMode()
+        {
+            try
+            {
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(AppReg))
+                {
+                    if (k != null) k.SetValue("Mode", _mode, RegistryValueKind.String);
+                }
+            }
+            catch { }
+        }
+
+        private string EffectivePack()
+        {
+            if (_mode == "whale" || _mode == "gpt") return _mode;
+            return DetectSystemPack();
+        }
+
+        private PackDef DefOf(string pack) { return pack == "gpt" ? _gptDef : _whaleDef; }
+
         // ================================================================ 数据
         private void BuildSlots()
         {
             _slots = new List<Slot>();
-            AddSlot("01", "Arrow", "正常选择", "static", 1, 0, "01_arrow.cur", "小鲸鱼贴着经典指针探头微笑，最日常的「正常选择」", 14, 13);
-            AddSlot("02", "Help", "帮助选择", "ani", 12, 12, "02_help.ani", "惊讶的小鲸鱼顶着晃动的问号徽章——「帮助选择」", 12, 12);
-            AddSlot("03", "AppStarting", "后台运行", "ani", 12, 12, "03_appstarting.ani", "小鲸鱼在后台悄悄打字，三个小球轮流跳动——「后台运行」", 12, 12);
-            AddSlot("04", "Wait", "忙碌", "ani", 12, 12, "04_wait.ani", "困困的小鲸鱼被旋转光环包围——「忙碌」", 192, 194);
-            AddSlot("05", "Crosshair", "精确选择", "static", 1, 0, "05_crosshair.cur", "瞄准环 + 十字刻度，小鲸鱼在旁边两眼放光——「精确选择」", 172, 192);
-            AddSlot("06", "IBeam", "文本选择", "static", 1, 0, "06_ibeam.cur", "带衬线的蓝色 I 形光标，小鲸鱼眨眼探头——「文本选择」", 150, 150);
-            AddSlot("07", "NWPen", "手写输入", "static", 1, 0, "07_nwpen.cur", "金色笔尖的蓝杆钢笔，小鲸鱼在笔杆旁探头——「手写输入」", 48, 338);
-            AddSlot("08", "No", "不可用", "static", 1, 0, "08_no.cur", "红色禁止环配上委屈的小鲸鱼——「不可用」", 162, 196);
-            AddSlot("09", "SizeNS", "垂直调整", "static", 1, 0, "09_sizens.cur", "上下双箭头，小鲸鱼在箭头后张望——「垂直调整大小」", 150, 192);
-            AddSlot("10", "SizeWE", "水平调整", "static", 1, 0, "10_sizewe.cur", "左右双箭头，小鲸鱼趴在箭头上方——「水平调整大小」", 192, 208);
-            AddSlot("11", "SizeNWSE", "对角调整一", "static", 1, 0, "11_sizenwse.cur", "左上—右下对角双箭头，小鲸鱼在右上角探头——「对角调整一」", 190, 192);
-            AddSlot("12", "SizeNESW", "对角调整二", "static", 1, 0, "12_sizenesw.cur", "左下—右上对角双箭头，小鲸鱼眨眼——「对角调整二」", 192, 194);
-            AddSlot("13", "SizeAll", "移动", "static", 1, 0, "13_sizeall.cur", "四向移动箭头 + 中心金点，小鲸鱼元气满满——「移动」", 186, 192);
-            AddSlot("14", "UpArrow", "候选选择", "static", 1, 0, "14_uparrow.cur", "向上粗箭头，小鲸鱼托腮思考——「候选选择」", 150, 34);
-            AddSlot("15", "Hand", "链接选择", "static", 1, 0, "15_hand.cur", "竖起食指的蓝手套，小鲸鱼在掌边探头——「链接选择」", 85, 46);
+            AddSlot("01", "Arrow", "static", 1, 0, "01_arrow.cur", 14, 13);
+            AddSlot("02", "Help", "ani", 12, 12, "02_help.ani", 12, 12);
+            AddSlot("03", "AppStarting", "ani", 12, 12, "03_appstarting.ani", 12, 12);
+            AddSlot("04", "Wait", "ani", 12, 12, "04_wait.ani", 192, 194);
+            AddSlot("05", "Crosshair", "static", 1, 0, "05_crosshair.cur", 172, 192);
+            AddSlot("06", "IBeam", "static", 1, 0, "06_ibeam.cur", 150, 150);
+            AddSlot("07", "NWPen", "static", 1, 0, "07_nwpen.cur", 48, 338);
+            AddSlot("08", "No", "static", 1, 0, "08_no.cur", 162, 196);
+            AddSlot("09", "SizeNS", "static", 1, 0, "09_sizens.cur", 150, 192);
+            AddSlot("10", "SizeWE", "static", 1, 0, "10_sizewe.cur", 192, 208);
+            AddSlot("11", "SizeNWSE", "static", 1, 0, "11_sizenwse.cur", 190, 192);
+            AddSlot("12", "SizeNESW", "static", 1, 0, "12_sizenesw.cur", 192, 194);
+            AddSlot("13", "SizeAll", "static", 1, 0, "13_sizeall.cur", 186, 192);
+            AddSlot("14", "UpArrow", "static", 1, 0, "14_uparrow.cur", 150, 34);
+            AddSlot("15", "Hand", "static", 1, 0, "15_hand.cur", 85, 46);
         }
 
-        private void AddSlot(string id, string key, string label, string kind, int frames, int fps, string file, string desc, float hx, float hy)
+        private void AddSlot(string id, string key, string kind, int frames, int fps, string file, float hx, float hy)
         {
             Slot s = new Slot();
-            s.Id = id; s.Key = key; s.Label = label; s.Kind = kind; s.Frames = frames; s.Fps = fps;
-            s.File = file; s.Desc = desc; s.HotX = hx; s.HotY = hy;
+            s.Id = id; s.Key = key; s.Kind = kind; s.Frames = frames; s.Fps = fps;
+            s.File = file; s.HotX = hx; s.HotY = hy;
             _slots.Add(s);
         }
 
@@ -188,16 +410,43 @@ namespace LittleWhaleCursor
 
         private void LoadResources()
         {
-            using (Stream st = Res("hero"))
+            foreach (string pk in new string[] { "whale", "gpt" })
             {
-                if (st != null) { using (Image im = Image.FromStream(st)) _hero = new Bitmap(im); }
+                using (Stream st = Res("hero." + pk))
+                {
+                    if (st != null) { using (Image im = Image.FromStream(st)) _heroes[pk] = new Bitmap(im); }
+                }
             }
             foreach (Slot s in _slots)
             {
                 s.Ui = new Image[s.Frames];
                 for (int i = 0; i < s.Frames; i++)
                 {
-                    string name = string.Format("ui.{0}.{1:00}", s.Id, i);
+                    string name = string.Format("ui.{0}.{1}.{2:00}", _pack, s.Id, i);
+                    using (Stream st = Res(name))
+                    {
+                        if (st == null) continue;
+                        using (Image im = Image.FromStream(st))
+                        {
+                            s.Ui[i] = new Bitmap(im);
+                            _uiCache[name] = s.Ui[i];
+                        }
+                    }
+                }
+            }
+        }
+
+        private void LoadPackUi(string pk)
+        {
+            // 切换包时把该包的 UI 帧加载到 slots
+            foreach (Slot s in _slots)
+            {
+                s.Ui = new Image[s.Frames];
+                for (int i = 0; i < s.Frames; i++)
+                {
+                    string name = string.Format("ui.{0}.{1}.{2:00}", pk, s.Id, i);
+                    Image cached;
+                    if (_uiCache.TryGetValue(name, out cached)) { s.Ui[i] = cached; continue; }
                     using (Stream st = Res(name))
                     {
                         if (st == null) continue;
@@ -212,15 +461,16 @@ namespace LittleWhaleCursor
         }
 
         // ================================================================ 资源落盘 / 光标文件
-        private void EnsurePackExtracted()
+        private void EnsurePackExtracted(string pk)
         {
             try
             {
-                Directory.CreateDirectory(PackDir);
+                string dir = PackDir(pk);
+                Directory.CreateDirectory(dir);
                 foreach (Slot s in _slots)
                 {
-                    string path = Path.Combine(PackDir, s.File);
-                    using (Stream st = Res("cur." + s.Id))
+                    string path = Path.Combine(dir, s.File);
+                    using (Stream st = Res("cur." + pk + "." + s.Id))
                     {
                         if (st == null) continue;
                         byte[] data = new byte[st.Length];
@@ -244,20 +494,25 @@ namespace LittleWhaleCursor
             catch { }
         }
 
-        private bool IsApplied()
+        private string IsAppliedPack()
         {
             try
             {
                 using (RegistryKey k = Registry.CurrentUser.OpenSubKey(CursorsReg, false))
                 {
-                    if (k == null) return false;
+                    if (k == null) return null;
                     object v = k.GetValue("Arrow", null);
-                    if (v == null) return false;
-                    string p = Path.Combine(PackDir, _slots[0].File);
-                    return string.Equals(v.ToString(), p, StringComparison.OrdinalIgnoreCase);
+                    if (v == null) return null;
+                    string val = v.ToString();
+                    foreach (string pk in new string[] { "whale", "gpt" })
+                    {
+                        string p = Path.Combine(PackDir(pk), _slots[0].File);
+                        if (string.Equals(val, p, StringComparison.OrdinalIgnoreCase)) return pk;
+                    }
+                    return null;
                 }
             }
-            catch { return false; }
+            catch { return null; }
         }
 
         private static uint SystemCursorId(string key)
@@ -284,14 +539,15 @@ namespace LittleWhaleCursor
         }
 
         // 通过 SetSystemCursor 立即替换当前会话的系统光标（SPI_SETCURSORS 单独调用在部分系统上不生效）
-        private int ApplySystemCursorsToCurrentSession()
+        private int ApplySystemCursorsToCurrentSession(string pk)
         {
             int n = 0;
+            string dir = PackDir(pk);
             foreach (Slot s in _slots)
             {
                 uint id = SystemCursorId(s.Key);
                 if (id == 0) continue;
-                string path = Path.Combine(PackDir, s.File);
+                string path = Path.Combine(dir, s.File);
                 if (!System.IO.File.Exists(path)) continue;
                 try
                 {
@@ -320,13 +576,14 @@ namespace LittleWhaleCursor
             return ok;
         }
 
-        private bool ApplyCursors(out string msg)
+        private bool ApplyCursors(string pk, out string msg)
         {
             msg = "";
             try
             {
-                EnsurePackExtracted();
-                Directory.CreateDirectory(PackDir);
+                string dir = PackDir(pk);
+                EnsurePackExtracted(pk);
+                Directory.CreateDirectory(dir);
                 using (RegistryKey k = Registry.CurrentUser.OpenSubKey(CursorsReg, true))
                 {
                     if (k == null) { msg = "无法打开当前用户光标注册表项"; return false; }
@@ -350,13 +607,13 @@ namespace LittleWhaleCursor
                     }
                     foreach (Slot s in _slots)
                     {
-                        string full = Path.Combine(PackDir, s.File);
+                        string full = Path.Combine(dir, s.File);
                         if (!System.IO.File.Exists(full)) { msg = "缺少光标文件：" + s.File; return false; }
                         k.SetValue(s.Key, full, RegistryValueKind.ExpandString);
                     }
                 }
                 RefreshCursors();
-                int applied = ApplySystemCursorsToCurrentSession();
+                int applied = ApplySystemCursorsToCurrentSession(pk);
                 if (applied == 0) { msg = "系统拒绝了光标替换（SetSystemCursor 失败）"; return false; }
                 return true;
             }
@@ -405,16 +662,18 @@ namespace LittleWhaleCursor
 
         private Cursor TrialCursor(string id)
         {
+            string key = _pack + ":" + id;
             Cursor c;
-            if (_trialCursors.TryGetValue(id, out c)) return c;
+            if (_trialCursors.TryGetValue(key, out c)) return c;
             try
             {
                 Slot s = _slots[int.Parse(id) - 1];
-                string path = Path.Combine(PackDir, s.File);
+                string path = Path.Combine(PackDir(_pack), s.File);
+                if (!System.IO.File.Exists(path)) { EnsurePackExtracted(_pack); }
                 if (System.IO.File.Exists(path))
                 {
                     IntPtr h = LoadCursorFromFile(path);
-                    if (h != IntPtr.Zero) { c = new Cursor(h); _trialCursors[id] = c; return c; }
+                    if (h != IntPtr.Zero) { c = new Cursor(h); _trialCursors[key] = c; return c; }
                 }
             }
             catch { }
@@ -524,6 +783,7 @@ namespace LittleWhaleCursor
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
             g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
             g.CompositingQuality = CompositingQuality.HighQuality;
+            _p = DefOf(_pack);
 
             DrawBackground(g);
             DrawHeader(g);
@@ -534,14 +794,12 @@ namespace LittleWhaleCursor
 
         private void DrawBackground(Graphics g)
         {
-            using (LinearGradientBrush b = new LinearGradientBrush(new Rectangle(0, 0, CW + 1, CH + 1), BgTop, BgBot, 90f))
+            using (LinearGradientBrush b = new LinearGradientBrush(new Rectangle(0, 0, CW + 1, CH + 1), _p.BgTop, _p.BgBot, 90f))
                 g.FillRectangle(b, 0, 0, CW, CH);
-            // 柔和光晕
-            DrawGlow(g, new PointF(980, 40), 520, Color.FromArgb(46, 77, 107, 254));
-            DrawGlow(g, new PointF(120, 800), 460, Color.FromArgb(30, 64, 175, 255));
-            DrawGlow(g, new PointF(720, 660), 320, Color.FromArgb(22, 255, 202, 104));
-            // 气泡装饰
-            using (Pen p = new Pen(Color.FromArgb(26, 160, 190, 255), 1.5f))
+            DrawGlow(g, new PointF(980, 40), 520, _p.Glow1);
+            DrawGlow(g, new PointF(120, 800), 460, _p.Glow2);
+            DrawGlow(g, new PointF(720, 660), 320, _p.Glow3);
+            using (Pen p = new Pen(Color.FromArgb(26, _p.Accent), 1.5f))
             {
                 g.DrawEllipse(p, 760, 26, 18, 18);
                 g.DrawEllipse(p, 792, 8, 9, 9);
@@ -568,33 +826,38 @@ namespace LittleWhaleCursor
         {
             // 头像磁贴
             RectangleF tile = new RectangleF(24, 14, 64, 64);
-            FillRoundGrad(g, tile, 18, Color.FromArgb(124, 150, 255), Color.FromArgb(54, 82, 232), 45);
-            using (GraphicsPath p = Round(tile, 18))
+            FillRoundGrad(g, tile, 18, _p.Hero1, _p.Hero2, 45);
+            Image hero;
+            if (_heroes.TryGetValue(_pack, out hero))
             {
-                Region old = g.Clip;
-                g.SetClip(p);
-                if (_hero != null)
+                using (GraphicsPath p = Round(tile, 18))
                 {
+                    Region old = g.Clip;
+                    g.SetClip(p);
                     float th = 66f;
-                    float tw = th * _hero.Width / _hero.Height;
-                    g.DrawImage(_hero, tile.X + (tile.Width - tw) / 2f, tile.Y + 2f, tw, th);
+                    float tw = th * hero.Width / hero.Height;
+                    g.DrawImage(hero, tile.X + (tile.Width - tw) / 2f, tile.Y + 2f, tw, th);
+                    g.Clip = old;
                 }
-                g.Clip = old;
             }
             StrokeRound(g, tile, 18, Color.FromArgb(70, 255, 255, 255), 1.2f);
 
-            DrawTextLeft(g, "小鲸鱼光标", 102, 31, 26, FontStyle.Bold, TextMain);
-            DrawTextLeft(g, "Coopanion 小鲸鱼 · 15 枚表情光标 · 深蓝治愈系鼠标皮肤", 104, 60, 12, FontStyle.Regular, TextDim);
+            DrawTextLeft(g, _p.Title, 102, 31, 26, FontStyle.Bold, Color.FromArgb(244, 246, 255));
+            DrawTextLeft(g, _p.Subtitle, 104, 60, 12, FontStyle.Regular, _p.TextDim);
+
+            DrawTabs(g);
 
             // 状态胶囊
+            bool on = _appliedPack != null;
             RectangleF pill = new RectangleF(892, 48, 202, 30);
             FillRound(g, pill, 15, Color.FromArgb(20, 255, 255, 255));
-            StrokeRound(g, pill, 15, Color.FromArgb(36, 150, 175, 255), 1f);
-            Color dot = _applied ? Green : Color.FromArgb(120, 138, 180);
+            StrokeRound(g, pill, 15, Color.FromArgb(36, _p.Accent), 1f);
+            Color dot = on ? Color.FromArgb(103, 217, 154) : Color.FromArgb(132, 128, 126);
             using (SolidBrush db = new SolidBrush(dot)) g.FillEllipse(db, pill.X + 14, pill.Y + 11, 8, 8);
-            if (_applied)
+            if (on)
                 using (SolidBrush db = new SolidBrush(Color.FromArgb(70, 103, 217, 154))) g.FillEllipse(db, pill.X + 10, pill.Y + 7, 16, 16);
-            DrawTextLeft(g, _applied ? "已启用 · 小鲸鱼光标" : "未启用 · 系统默认光标", pill.X + 30, pill.Y + 15, 11.5f, _applied ? FontStyle.Bold : FontStyle.Regular, _applied ? Color.FromArgb(215, 248, 230) : TextDim);
+            string pillText = on ? (AppliedDefPill()) : _p.PillOff;
+            DrawTextLeft(g, pillText, pill.X + 30, pill.Y + 15, 11.5f, on ? FontStyle.Bold : FontStyle.Regular, on ? Color.FromArgb(215, 248, 230) : _p.TextDim);
 
             // 窗口按钮
             if (_hoverMin) FillRound(g, _btnMin, 10, Color.FromArgb(30, 255, 255, 255));
@@ -609,6 +872,35 @@ namespace LittleWhaleCursor
             }
         }
 
+        private string AppliedDefPill()
+        {
+            // 胶囊文字：当前预览包与已应用包一致时用该包文案；不一致时提示已启用另一包
+            PackDef ap = DefOf(_appliedPack);
+            if (_appliedPack == _pack) return _p.PillOn;
+            return ap.Id == "gpt" ? "Active · GPT Cursor" : "已启用 · 小鲸鱼光标";
+        }
+
+        private void DrawTabs(Graphics g)
+        {
+            // 三态分段控件：自动 / 中文·小鲸鱼 / EN·GPT
+            RectangleF box = new RectangleF(_tabAuto.X - 4, _tabAuto.Y - 3, _tabGpt.Right - _tabAuto.X + 8, _tabAuto.Height + 6);
+            FillRound(g, box, 17, Color.FromArgb(18, 255, 255, 255));
+            StrokeRound(g, box, 17, Color.FromArgb(34, _p.Accent), 1f);
+            string[] texts = new string[] { _p.TabAuto, _p.TabWhale, _p.TabGpt };
+            Rectangle[] rects = new Rectangle[] { _tabAuto, _tabWhale, _tabGpt };
+            int active = _mode == "auto" ? 0 : (_mode == "whale" ? 1 : 2);
+            for (int i = 0; i < 3; i++)
+            {
+                bool on = i == active;
+                bool hov = i == _hoverTab;
+                bool isGpt = i == 2;
+                Color fill = on ? (isGpt ? Color.FromArgb(242, 112, 45) : Color.FromArgb(70, 102, 235)) : (hov ? Color.FromArgb(30, 255, 255, 255) : Color.FromArgb(0, 255, 255, 255));
+                if (on || hov) FillRound(g, rects[i], 14, fill);
+                Color fg = on ? Color.White : (hov ? Color.FromArgb(240, 240, 250) : _p.TextDim);
+                DrawTextC(g, texts[i], rects[i].X + rects[i].Width / 2f, rects[i].Y + rects[i].Height / 2f, 11.5f, on ? FontStyle.Bold : FontStyle.Regular, fg, StringAlignment.Center);
+            }
+        }
+
         private void DrawGrid(Graphics g)
         {
             for (int i = 0; i < _slots.Count; i++)
@@ -619,14 +911,14 @@ namespace LittleWhaleCursor
                 bool hov = i == _hoverCard;
                 if (sel)
                 {
-                    FillRoundGrad(g, new RectangleF(r.X - 2, r.Y - 2, r.Width + 4, r.Height + 4), 19, Color.FromArgb(26, 255, 255, 255), Color.FromArgb(26, 255, 255, 255), 90);
+                    FillRoundGrad(g, new RectangleF(r.X - 2, r.Y - 2, r.Width + 4, r.Height + 4), 19, _p.SelGlowFill, _p.SelGlowFill, 90);
                     using (GraphicsPath p = Round(new RectangleF(r.X - 4, r.Y - 4, r.Width + 8, r.Height + 8), 21))
-                    using (Pen pen = new Pen(Color.FromArgb(34, 110, 140, 255), 4f)) g.DrawPath(pen, p);
+                    using (Pen pen = new Pen(_p.SelGlow, 4f)) g.DrawPath(pen, p);
                 }
-                Color ct = sel ? Color.FromArgb(36, 52, 112) : (hov ? Color.FromArgb(31, 44, 96) : CardTop);
-                Color cb = sel ? Color.FromArgb(22, 33, 80) : (hov ? Color.FromArgb(21, 31, 72) : CardBot);
+                Color ct = sel ? _p.CardSelTop : (hov ? _p.CardHovTop : _p.CardTop);
+                Color cb = sel ? _p.CardSelBot : (hov ? _p.CardHovBot : _p.CardBot);
                 FillRoundGrad(g, r, 16, ct, cb, 90f);
-                StrokeRound(g, r, 16, sel ? Color.FromArgb(210, 124, 152, 255) : (hov ? Color.FromArgb(70, 130, 155, 255) : Color.FromArgb(26, 140, 165, 255)), sel ? 1.8f : 1f);
+                StrokeRound(g, r, 16, sel ? _p.StrokeSel : (hov ? _p.StrokeHov : _p.StrokeBase), sel ? 1.8f : 1f);
 
                 Image img = FrameOf(s);
                 if (img != null) g.DrawImage(img, r.X + (CARDW - 84) / 2f, r.Y + 8, 84, 84);
@@ -646,14 +938,14 @@ namespace LittleWhaleCursor
                     }
                 }
 
-                DrawTextC(g, s.Label, r.X + CARDW / 2f, r.Y + 104, 13.5f, FontStyle.Bold, sel ? TextMain : Color.FromArgb(224, 232, 255), StringAlignment.Center);
-                DrawTextC(g, s.Key, r.X + CARDW / 2f, r.Y + 123, 10f, FontStyle.Regular, sel ? Color.FromArgb(160, 184, 255) : Color.FromArgb(122, 142, 205), StringAlignment.Center);
+                DrawTextC(g, _p.Labels[i], r.X + CARDW / 2f, r.Y + 104, 13.5f, FontStyle.Bold, sel ? Color.FromArgb(246, 248, 255) : Color.FromArgb(232, 236, 252), StringAlignment.Center);
+                DrawTextC(g, s.Key, r.X + CARDW / 2f, r.Y + 123, 10f, FontStyle.Regular, sel ? _p.Accent : Color.FromArgb(150, 144, 150), StringAlignment.Center);
 
                 if (s.Kind == "ani")
                 {
                     RectangleF bg = new RectangleF(r.Right - 50, r.Y + 10, 40, 18);
                     FillRound(g, bg, 9, Color.FromArgb(250, 255, 202, 104));
-                    DrawTextC(g, "动态", bg.X + 20, bg.Y + 9.5f, 9.5f, FontStyle.Bold, Color.FromArgb(45, 34, 10), StringAlignment.Center);
+                    DrawTextC(g, _p.BadgeAni, bg.X + 20, bg.Y + 9.5f, 9.5f, FontStyle.Bold, Color.FromArgb(45, 34, 10), StringAlignment.Center);
                 }
             }
         }
@@ -661,42 +953,41 @@ namespace LittleWhaleCursor
         private void DrawTrial(Graphics g)
         {
             RectangleF panel = new RectangleF(24, 570, 788, 158);
-            FillRoundGrad(g, panel, 18, Color.FromArgb(23, 34, 78), Color.FromArgb(16, 24, 58), 90f);
-            StrokeRound(g, panel, 18, Color.FromArgb(30, 140, 165, 255), 1f);
+            FillRoundGrad(g, panel, 18, _p.PanelTop, _p.PanelBot, 90f);
+            StrokeRound(g, panel, 18, _p.PanelStroke, 1f);
 
-            DrawTextLeft(g, "试一试 · 真实指针演示", 46, 594, 13f, FontStyle.Bold, TextMain);
-            DrawTextLeft(g, "把鼠标移到下面的区域，指针会直接变成对应的小鲸鱼光标", 212, 594, 11f, FontStyle.Regular, TextDim);
+            DrawTextLeft(g, _p.TrialTitle, 46, 594, 13f, FontStyle.Bold, Color.FromArgb(244, 246, 255));
+            DrawTextLeft(g, _p.TrialHint, _pack == "gpt" ? 242 : 212, 594, 11f, FontStyle.Regular, _p.TextDim);
 
             // 文本选择区
             bool hIn = _trialHover == "06";
-            FillRound(g, _trialInput, 12, hIn ? Color.FromArgb(20, 32, 76) : Color.FromArgb(13, 21, 52));
-            StrokeRound(g, _trialInput, 12, hIn ? Accent : Color.FromArgb(64, 72, 112, 220), hIn ? 1.6f : 1f);
-            using (SolidBrush b = new SolidBrush(Color.FromArgb(200, 212, 250)))
-                g.DrawString("在这里划过体验「文本选择」…", F(12.5f, FontStyle.Regular), b, new PointF(_trialInput.X + 16, _trialInput.Y + _trialInput.Height / 2f), SF(StringAlignment.Near, StringAlignment.Center));
-            // 模拟文本插入符
+            FillRound(g, _trialInput, 12, hIn ? _p.TrialHoverBg : _p.TrialBg);
+            StrokeRound(g, _trialInput, 12, hIn ? _p.TrialStrokeHov : _p.TrialStroke, hIn ? 1.6f : 1f);
+            using (SolidBrush b = new SolidBrush(_p.LegendCol))
+                g.DrawString(_p.TrialInputText, F(12.5f, FontStyle.Regular), b, new PointF(_trialInput.X + 16, _trialInput.Y + _trialInput.Height / 2f), SF(StringAlignment.Near, StringAlignment.Center));
             float blink = (_clock.ElapsedMilliseconds / 530) % 2;
             if (hIn && blink == 0)
-                using (Pen pen = new Pen(Accent, 1.6f)) g.DrawLine(pen, _trialInput.X + 228, _trialInput.Y + 11, _trialInput.X + 228, _trialInput.Y + 33);
+                using (Pen pen = new Pen(_p.Accent, 1.6f)) g.DrawLine(pen, _trialInput.X + 228, _trialInput.Y + 11, _trialInput.X + 228, _trialInput.Y + 33);
 
             // 链接选择
             bool hLink = _trialHover == "15";
-            FillRound(g, _trialLink, 10, hLink ? Color.FromArgb(30, 50, 120) : Color.FromArgb(20, 32, 78));
-            DrawTextC(g, "链接选择 · 点我", _trialLink.X + _trialLink.Width / 2f, _trialLink.Y + 17, 12f, FontStyle.Bold, Color.FromArgb(146, 176, 255), StringAlignment.Center);
-            using (Pen pen = new Pen(Color.FromArgb(146, 176, 255), 1.2f))
-                g.DrawLine(pen, _trialLink.X + 26, _trialLink.Y + 26, _trialLink.Right - 26, _trialLink.Y + 26);
+            FillRound(g, _trialLink, 10, hLink ? _p.ChipHoverBg : _p.ChipBg);
+            DrawTextC(g, _p.TrialLinkText, _trialLink.X + _trialLink.Width / 2f, _trialLink.Y + 17, 12f, FontStyle.Bold, _p.ChipText, StringAlignment.Center);
+            using (Pen pen = new Pen(_p.ChipText, 1.2f))
+                g.DrawLine(pen, _trialLink.X + 24, _trialLink.Y + 26, _trialLink.Right - 24, _trialLink.Y + 26);
 
             // 不可用
             bool hNo = _trialHover == "08";
-            FillRound(g, _trialNo, 10, hNo ? Color.FromArgb(50, 38, 58) : Color.FromArgb(28, 32, 54));
-            DrawTextC(g, "× 不可用", _trialNo.X + _trialNo.Width / 2f, _trialNo.Y + 17, 12f, FontStyle.Bold, hNo ? Color.FromArgb(255, 150, 165) : Color.FromArgb(122, 134, 168), StringAlignment.Center);
+            FillRound(g, _trialNo, 10, hNo ? Color.FromArgb(58, 34, 30) : _p.TrialBg);
+            DrawTextC(g, _p.TrialNoText, _trialNo.X + _trialNo.Width / 2f, _trialNo.Y + 17, 12f, FontStyle.Bold, hNo ? Color.FromArgb(255, 150, 165) : Color.FromArgb(146, 132, 132), StringAlignment.Center);
 
             // 忙碌
             bool hBusy = _trialHover == "04";
-            FillRound(g, _trialBusy, 10, hBusy ? Color.FromArgb(30, 50, 120) : Color.FromArgb(20, 32, 78));
-            DrawTextC(g, "忙碌中 · 转圈", _trialBusy.X + _trialBusy.Width / 2f, _trialBusy.Y + 17, 12f, FontStyle.Bold, hBusy ? Color.FromArgb(160, 224, 255) : Color.FromArgb(130, 162, 232), StringAlignment.Center);
+            FillRound(g, _trialBusy, 10, hBusy ? _p.ChipHoverBg : _p.ChipBg);
+            DrawTextC(g, _p.TrialBusyText, _trialBusy.X + _trialBusy.Width / 2f, _trialBusy.Y + 17, 12f, FontStyle.Bold, hBusy ? _p.Accent : _p.ChipDim, StringAlignment.Center);
 
-            DrawTextLeft(g, "其余光标（正常选择、帮助选择、后台运行、精确选择、手写、调整大小、移动等）会在一键应用后随鼠标场景自动出现。", 46, 676, 11f, FontStyle.Regular, Color.FromArgb(122, 140, 200));
-            DrawTextLeft(g, "提示：右侧大图会以 12 FPS 循环播放动态光标；点击任意卡片可单独查看。", 46, 698, 11f, FontStyle.Regular, Color.FromArgb(122, 140, 200));
+            DrawTextLeft(g, _p.TrialNote1, 46, 676, 11f, FontStyle.Regular, _p.NoteCol);
+            DrawTextLeft(g, _p.TrialNote2, 46, 698, 11f, FontStyle.Regular, _p.NoteCol);
         }
 
         private void DrawRight(Graphics g)
@@ -705,22 +996,21 @@ namespace LittleWhaleCursor
 
             // 大预览卡
             RectangleF pv = new RectangleF(RX, GY, RW, 300);
-            FillRoundGrad(g, pv, 20, Color.FromArgb(28, 41, 94), Color.FromArgb(17, 25, 60), 90f);
-            StrokeRound(g, pv, 20, Color.FromArgb(44, 140, 165, 255), 1f);
-            DrawGlow(g, new PointF(RX + RW / 2f, 236), 120, Color.FromArgb(40, 86, 112, 255));
+            FillRoundGrad(g, pv, 20, _p.CardSelTop, _p.CardBot, 90f);
+            StrokeRound(g, pv, 20, Color.FromArgb(56, _p.Accent), 1f);
+            DrawGlow(g, new PointF(RX + RW / 2f, 236), 120, _p.GlowPreview);
 
-            DrawTextLeft(g, "实时预览", RX + 20, GY + 22, 11.5f, FontStyle.Bold, TextDim);
+            DrawTextLeft(g, _p.PreviewLabel, RX + 20, GY + 22, 11.5f, FontStyle.Bold, _p.TextDim);
             bool ani = s.Kind == "ani";
             RectangleF tag = new RectangleF(pv.Right - 104, GY + 12, 86, 22);
             FillRound(g, tag, 11, ani ? Color.FromArgb(40, 255, 202, 104) : Color.FromArgb(28, 255, 255, 255));
-            DrawTextC(g, ani ? "ANI 动态" : "CUR 静态", tag.X + 43, tag.Y + 11.5f, 10f, FontStyle.Bold, ani ? Gold : Color.FromArgb(170, 190, 250), StringAlignment.Center);
+            DrawTextC(g, ani ? _p.TagAni : _p.TagCur, tag.X + 43, tag.Y + 11.5f, 10f, FontStyle.Bold, ani ? Color.FromArgb(255, 202, 104) : _p.TextSoft, StringAlignment.Center);
 
             Image big = FrameOf(s);
             if (big != null) g.DrawImage(big, RX + (RW - 188) / 2f, GY + 40, 188, 188);
-            DrawTextC(g, s.Label, RX + RW / 2f, GY + 236, 17f, FontStyle.Bold, TextMain, StringAlignment.Center);
-            string sub = ani ? string.Format("{0} · 动态 {1} 帧 @ {2} FPS", s.Key, s.Frames, s.Fps) : string.Format("{0} · 静态 · 32/48/64/96 px", s.Key);
-            DrawTextC(g, sub, RX + RW / 2f, GY + 260, 10.5f, FontStyle.Regular, TextDim, StringAlignment.Center);
-            // 进度点（动态帧）
+            DrawTextC(g, _p.Labels[_selected], RX + RW / 2f, GY + 236, 17f, FontStyle.Bold, Color.FromArgb(244, 246, 255), StringAlignment.Center);
+            string sub = ani ? string.Format(_p.SubAniFmt, s.Key, s.Frames, s.Fps) : string.Format(_p.SubStaticFmt, s.Key);
+            DrawTextC(g, sub, RX + RW / 2f, GY + 260, 10.5f, FontStyle.Regular, _p.TextDim, StringAlignment.Center);
             if (ani)
             {
                 int cur = AnimFrame(s);
@@ -728,50 +1018,50 @@ namespace LittleWhaleCursor
                 float x0 = RX + RW / 2f - total / 2f;
                 for (int i = 0; i < s.Frames; i++)
                 {
-                    Color dc = i == cur ? Gold : Color.FromArgb(55, 160, 190, 255);
+                    Color dc = i == cur ? Color.FromArgb(255, 202, 104) : Color.FromArgb(55, 180, 170, 220);
                     using (SolidBrush b = new SolidBrush(dc)) g.FillEllipse(b, x0 + i * (dotW + gap), GY + 280, dotW, dotW);
                 }
             }
 
             // 信息卡
             RectangleF inf = new RectangleF(RX, 416, RW, 110);
-            FillRoundGrad(g, inf, 16, Color.FromArgb(23, 34, 78), Color.FromArgb(17, 25, 60), 90f);
-            StrokeRound(g, inf, 16, Color.FromArgb(28, 140, 165, 255), 1f);
-            DrawTextWrap(g, s.Desc, new RectangleF(RX + 16, inf.Y + 8, RW - 32, 60), 11.2f, FontStyle.Regular, TextSoft, StringAlignment.Near);
+            FillRoundGrad(g, inf, 16, _p.PanelTop, _p.PanelBot, 90f);
+            StrokeRound(g, inf, 16, _p.PanelStroke, 1f);
+            DrawTextWrap(g, _p.Descs[_selected], new RectangleF(RX + 16, inf.Y + 8, RW - 32, 60), 11.2f, FontStyle.Regular, _p.TextSoft, StringAlignment.Near);
             int hx32 = (int)Math.Round(s.HotX * 32 / 384.0);
             int hy32 = (int)Math.Round(s.HotY * 32 / 384.0);
-            DrawTextLeft(g, string.Format("热点 ({0}, {1}) @32px  ·  4 档尺寸  ·  注册表项 {2}", hx32, hy32, s.Key), RX + 16, inf.Y + 84, 10.5f, FontStyle.Regular, Color.FromArgb(122, 142, 205));
+            DrawTextLeft(g, string.Format(_p.InfoHotFmt, hx32, hy32, s.Key), RX + 16, inf.Y + 84, 10.5f, FontStyle.Regular, _p.HintCol);
 
             // 应用按钮
             bool ha = _hoverBtn == 0, pa = _pressedBtn == 0;
-            Color a1 = pa ? Color.FromArgb(84, 112, 236) : (ha ? Color.FromArgb(150, 172, 255) : Color.FromArgb(124, 150, 255));
-            Color a2 = pa ? Color.FromArgb(44, 68, 205) : (ha ? Color.FromArgb(96, 122, 255) : Color.FromArgb(62, 91, 240));
-            FillRound(g, new RectangleF(_btnApply.X - 3, _btnApply.Y + 3, _btnApply.Width + 6, _btnApply.Height + 4), 18, Color.FromArgb(50, 40, 70, 230));
+            Color a1 = pa ? _p.Btn1P : (ha ? _p.Btn1H : _p.Btn1);
+            Color a2 = pa ? _p.Btn2P : (ha ? _p.Btn2H : _p.Btn2);
+            FillRound(g, new RectangleF(_btnApply.X - 3, _btnApply.Y + 3, _btnApply.Width + 6, _btnApply.Height + 4), 18, Color.FromArgb(50, 0, 0, 0));
             FillRoundGrad(g, _btnApply, 16, a1, a2, 0f);
             using (GraphicsPath p = Round(_btnApply, 16))
             using (Pen pen = new Pen(Color.FromArgb(90, 255, 255, 255), 1.2f)) g.DrawPath(pen, p);
-            DrawTextC(g, "一键应用小鲸鱼光标", _btnApply.X + _btnApply.Width / 2f, _btnApply.Y + _btnApply.Height / 2f, 16f, FontStyle.Bold, Color.White, StringAlignment.Center);
+            DrawTextC(g, _p.BtnApply, _btnApply.X + _btnApply.Width / 2f, _btnApply.Y + _btnApply.Height / 2f, 16f, FontStyle.Bold, Color.White, StringAlignment.Center);
 
             // 次按钮
-            DrawSmallBtn(g, _btnRestore, "恢复系统光标", _hoverBtn == 1, _pressedBtn == 1);
-            DrawSmallBtn(g, _btnFolder, "打开光标文件夹", _hoverBtn == 2, _pressedBtn == 2);
+            DrawSmallBtn(g, _btnRestore, _p.BtnRestore, _hoverBtn == 1, _pressedBtn == 1);
+            DrawSmallBtn(g, _btnFolder, _p.BtnFolder, _hoverBtn == 2, _pressedBtn == 2);
 
             // 状态文字
             if (_status.Length > 0)
-                DrawTextWrap(g, _status, new RectangleF(RX, 654, RW, 56), 11.5f, FontStyle.Regular, _statusGood ? Color.FromArgb(160, 214, 198) : Color.FromArgb(255, 150, 160), StringAlignment.Center);
+                DrawTextWrap(g, _status, new RectangleF(RX, 654, RW, 56), 11.5f, FontStyle.Regular, _statusGood ? _p.StatusGood : _p.StatusBad, StringAlignment.Center);
             else
-                DrawTextWrap(g, "首次应用会自动备份当前光标\n随时可以一键还原", new RectangleF(RX, 654, RW, 56), 11f, FontStyle.Regular, Color.FromArgb(122, 142, 205), StringAlignment.Center);
+                DrawTextWrap(g, _p.HintDefault, new RectangleF(RX, 654, RW, 56), 11f, FontStyle.Regular, _p.HintCol, StringAlignment.Center);
 
             // 页脚
-            DrawTextLeft(g, "小鲸鱼表情渲染自 Coopanion 小鲸鱼形象 · 仅修改当前用户（HKCU）光标设置 · 不写系统目录，无需管理员权限", 24, 738, 10.5f, FontStyle.Regular, Color.FromArgb(100, 118, 176));
+            DrawTextLeft(g, _p.Footer, 24, 738, 10.5f, FontStyle.Regular, _p.FooterCol);
         }
 
         private void DrawSmallBtn(Graphics g, Rectangle r, string label, bool hov, bool pressed)
         {
-            Color c1 = pressed ? Color.FromArgb(32, 46, 108) : (hov ? Color.FromArgb(38, 54, 126) : Color.FromArgb(26, 38, 88));
-            FillRoundGrad(g, r, 12, c1, Color.FromArgb(20, 30, 72), 90f);
-            StrokeRound(g, r, 12, hov ? Color.FromArgb(120, 140, 170, 255) : Color.FromArgb(44, 140, 165, 255), 1f);
-            DrawTextC(g, label, r.X + r.Width / 2f, r.Y + r.Height / 2f, 12f, FontStyle.Bold, hov ? Color.FromArgb(230, 238, 255) : Color.FromArgb(196, 209, 250), StringAlignment.Center);
+            Color c1 = pressed ? _p.CardSelTop : (hov ? _p.CardHovTop : _p.CardBot);
+            FillRoundGrad(g, r, 12, c1, _p.CardBot, 90f);
+            StrokeRound(g, r, 12, hov ? _p.ChipStrokeHov : _p.ChipStroke, 1f);
+            DrawTextC(g, label, r.X + r.Width / 2f, r.Y + r.Height / 2f, 12f, FontStyle.Bold, hov ? Color.FromArgb(246, 248, 255) : _p.TextSoft, StringAlignment.Center);
         }
 
         // ================================================================ 交互
@@ -789,6 +1079,14 @@ namespace LittleWhaleCursor
             return -1;
         }
 
+        private int HitTab(Point p)
+        {
+            if (_tabAuto.Contains(p)) return 0;
+            if (_tabWhale.Contains(p)) return 1;
+            if (_tabGpt.Contains(p)) return 2;
+            return -1;
+        }
+
         private string HitTrial(Point p)
         {
             if (_trialInput.Contains(p)) return "06";
@@ -798,22 +1096,33 @@ namespace LittleWhaleCursor
             return null;
         }
 
+        private void SwitchPack(string newPack)
+        {
+            if (newPack == _pack) return;
+            _pack = newPack;
+            _p = DefOf(_pack);
+            Text = _p.WindowTitle;
+            LoadPackUi(_pack);
+            Cursor = Cursors.Default;
+            _trialHover = null;
+            Invalidate();
+        }
+
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
             Point p = e.Location;
             int hc = HitCard(p);
             int hb = HitButton(p);
+            int htab = HitTab(p);
             bool hcl = _btnClose.Contains(p), hmn = _btnMin.Contains(p);
             string ht = HitTrial(p);
-            bool dirty = hc != _hoverCard || hb != _hoverBtn || hcl != _hoverClose || hmn != _hoverMin || ht != _trialHover;
-            _hoverCard = hc; _hoverBtn = hb; _hoverClose = hcl; _hoverMin = hmn; _trialHover = ht;
+            bool dirty = hc != _hoverCard || hb != _hoverBtn || hcl != _hoverClose || hmn != _hoverMin || ht != _trialHover || htab != _hoverTab;
+            _hoverCard = hc; _hoverBtn = hb; _hoverClose = hcl; _hoverMin = hmn; _trialHover = ht; _hoverTab = htab;
             Cursor wanted = Cursors.Default;
-            if (ht != null)
-            {
-                Cursor tc = TrialCursor(ht);
-                if (tc != null) wanted = tc;
-            }
+            string wantId = ht != null ? ht : "01";   // 非试笔区：用当前包的箭头做窗口内预览
+            Cursor tc = TrialCursor(wantId);
+            if (tc != null) wanted = tc;
             if (Cursor != wanted) Cursor = wanted;
             if (dirty) Invalidate();
         }
@@ -821,7 +1130,7 @@ namespace LittleWhaleCursor
         protected override void OnMouseLeave(EventArgs e)
         {
             base.OnMouseLeave(e);
-            _hoverCard = -1; _hoverBtn = -1; _hoverClose = false; _hoverMin = false; _trialHover = null;
+            _hoverCard = -1; _hoverBtn = -1; _hoverClose = false; _hoverMin = false; _trialHover = null; _hoverTab = -1;
             Cursor = Cursors.Default;
             Invalidate();
         }
@@ -833,6 +1142,8 @@ namespace LittleWhaleCursor
             Point p = e.Location;
             if (_btnClose.Contains(p)) { Close(); return; }
             if (_btnMin.Contains(p)) { WindowState = FormWindowState.Minimized; return; }
+            int htab = HitTab(p);
+            if (htab >= 0) { _pressedTab = htab; Invalidate(); return; }
             if (_headerDrag.Contains(p)) { ReleaseCapture(); SendMessage(Handle, 0xA1, new IntPtr(2), IntPtr.Zero); return; }
             int hb = HitButton(p);
             if (hb >= 0) { _pressedBtn = hb; Invalidate(); return; }
@@ -848,6 +1159,31 @@ namespace LittleWhaleCursor
         {
             base.OnMouseUp(e);
             if (e.Button != MouseButtons.Left) return;
+            int pressedTab = _pressedTab; _pressedTab = -1;
+            int htab = HitTab(e.Location);
+            if (pressedTab >= 0 && htab == pressedTab)
+            {
+                string newMode = pressedTab == 0 ? "auto" : (pressedTab == 1 ? "whale" : "gpt");
+                _mode = newMode;
+                SaveMode();
+                string target = EffectivePack();
+                string msg;
+                if (target != _pack) SwitchPack(target);
+                _status = "";
+                if (_appliedPack != null)
+                {
+                    // 已启用状态下切换语言包：立即把系统光标换成新包
+                    if (ApplyCursors(target, out msg))
+                    {
+                        _appliedPack = IsAppliedPack();
+                        _statusGood = true;
+                        _status = _p.StatusApplied;
+                    }
+                    else { _statusGood = false; _status = _p.StatusApplyFail + msg; }
+                }
+                Invalidate();
+                return;
+            }
             int pressed = _pressedBtn; _pressedBtn = -1;
             int hb = HitButton(e.Location);
             if (pressed >= 0 && hb == pressed)
@@ -855,28 +1191,28 @@ namespace LittleWhaleCursor
                 string msg;
                 if (pressed == 0)
                 {
-                    if (ApplyCursors(out msg))
+                    if (ApplyCursors(_pack, out msg))
                     {
-                        _applied = IsApplied();
+                        _appliedPack = IsAppliedPack();
                         _statusGood = true;
-                        _status = _applied ? "已应用！移动鼠标，小鲸鱼就跟着你了" : "注册表已写入，但状态校验未通过";
+                        _status = _appliedPack == _pack ? _p.StatusApplied : _p.StatusCheckFail;
                     }
-                    else { _statusGood = false; _status = "应用失败：" + msg; }
+                    else { _statusGood = false; _status = _p.StatusApplyFail + msg; }
                 }
                 else if (pressed == 1)
                 {
                     if (RestoreCursors(out msg))
                     {
-                        _applied = IsApplied();
+                        _appliedPack = IsAppliedPack();
                         _statusGood = true;
-                        _status = "已恢复原光标设置，可随时再次应用";
+                        _status = _p.StatusRestored;
                     }
                     else { _statusGood = false; _status = msg; }
                 }
                 else if (pressed == 2)
                 {
-                    try { Process.Start("explorer.exe", "\"" + PackDir + "\""); _statusGood = true; _status = "已打开光标文件所在文件夹"; }
-                    catch (Exception ex) { _statusGood = false; _status = "打开失败：" + ex.Message; }
+                    try { Process.Start("explorer.exe", "\"" + PackDir(_pack) + "\""); _statusGood = true; _status = _p.StatusFolderOk; }
+                    catch (Exception ex) { _statusGood = false; _status = _p.StatusFolderFail + ex.Message; }
                 }
                 Invalidate();
             }

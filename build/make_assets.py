@@ -1,34 +1,82 @@
 # -*- coding: utf-8 -*-
 """
-小鲸鱼光标 · 图稿合成
-输入：render/out/expr_*.png（Coopanion 小鲸鱼 figure 渲染的透明 PNG）
-输出：build/design/<slot>/frame_XX.png（384x384 RGBA）+ design/manifest.json
+光标皮肤 · 图稿合成（双包：whale 小鲸鱼蓝色系 / gpt 银白角色橙色系）
+输入：render/out/expr_*.png（whale，Coopanion deepseek scheme 渲染）
+      render/out/gpt/expr_*.png（gpt，Coopanion chatgpt scheme 渲染）
+输出：build/design/<pack>/<slot>/frame_XX.png（384x384 RGBA，full 方案）
+      build/design/<pack>/<slot>/frame_small_XX.png（96x96 简化方案，用于 32/48 小尺寸）
+      build/design/<pack>/manifest.json
 """
 import os, json, math, shutil
+import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageChops
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(BASE, '..')
-OUT = os.path.join(SRC, 'render', 'out')
-DESIGN = os.path.join(BASE, 'design')
+RENDER_OUT = os.path.join(SRC, 'render', 'out')
+DESIGN_ROOT = os.path.join(BASE, 'design')
 
 W = 384            # 设计尺寸
-S = 2              # 超采样倍数
+S = 2              # 超采样倍数（small 方案为 1）
 WS = W * S
 OW = 7             # 白色描边厚度（设计像素）
 FONT_B = r'C:\Windows\Fonts\segoeuib.ttf'
+SMALL = False      # True 时输出小尺寸简化方案
 
-# 配色（取小鲸鱼 DeepSeek 蓝）
-BLUE_L = (122, 150, 255)
-BLUE = (77, 107, 254)
-BLUE_D = (45, 68, 214)
-NAVY = (27, 37, 89)
 WHITE = (255, 255, 255)
-PINK_L = (255, 130, 150)
-RED = (232, 72, 90)
-GOLD_L = (255, 226, 150)
-GOLD = (255, 184, 77)
-CYAN_L = (140, 226, 255)
+
+# 当前包的全局配置（use_pack 切换）
+OUT = RENDER_OUT
+DESIGN = os.path.join(DESIGN_ROOT, 'whale')
+BLUE_L = BLUE = BLUE_D = NAVY = GOLD_L = GOLD = CYAN_L = PINK_L = RED = WHITE
+STICKER_COL = (255, 255, 255)
+STICKER_RIM = None
+
+PACKS = {
+    # 小鲸鱼：DeepSeek 蓝（沿用 v1 配色）
+    'whale': {
+        'scheme': 'deepseek', 'title': '小鲸鱼', 'lang': 'zh',
+        'src': RENDER_OUT,
+        'pal': {
+            'BLUE_L': (122, 150, 255), 'BLUE': (77, 107, 254), 'BLUE_D': (45, 68, 214), 'NAVY': (27, 37, 89),
+            'GOLD_L': (255, 226, 150), 'GOLD': (255, 184, 77), 'CYAN_L': (140, 226, 255),
+            'PINK_L': (255, 130, 150), 'RED': (232, 72, 90),
+        },
+        'sticker': (255, 255, 255), 'rim': None,
+    },
+    # GPT：银白女仆 + 橙色 #F2702D 指针，暖色描边 + 橙色外圈
+    'gpt': {
+        'scheme': 'chatgpt', 'title': 'GPT', 'lang': 'en',
+        'src': os.path.join(RENDER_OUT, 'gpt'),
+        'pal': {
+            'BLUE_L': (255, 176, 108), 'BLUE': (242, 112, 45), 'BLUE_D': (186, 68, 16), 'NAVY': (84, 32, 10),
+            'GOLD_L': (255, 243, 205), 'GOLD': (255, 200, 112), 'CYAN_L': (255, 218, 168),
+            'PINK_L': (255, 130, 150), 'RED': (232, 72, 90),
+        },
+        'sticker': (255, 249, 242), 'rim': (242, 112, 45),
+    },
+}
+
+
+def use_pack(name, small=False):
+    """切换全局配色 / 素材目录 / 小尺寸模式。"""
+    global OUT, DESIGN, SMALL, S, WS, OW
+    global BLUE_L, BLUE, BLUE_D, NAVY, GOLD_L, GOLD, CYAN_L, PINK_L, RED, WHITE, STICKER_COL, STICKER_RIM
+    p = PACKS[name]
+    OUT = p['src']
+    DESIGN = os.path.join(DESIGN_ROOT, name)
+    pal = p['pal']
+    BLUE_L, BLUE, BLUE_D, NAVY = pal['BLUE_L'], pal['BLUE'], pal['BLUE_D'], pal['NAVY']
+    GOLD_L, GOLD, CYAN_L = pal['GOLD_L'], pal['GOLD'], pal['CYAN_L']
+    PINK_L, RED = pal['PINK_L'], pal['RED']
+    WHITE = (255, 255, 255)
+    STICKER_COL = p['sticker']
+    STICKER_RIM = p['rim']
+    SMALL = small
+    S = 1 if small else 2
+    WS = W * S
+    OW = 6 if small else 7
+    _layer_cache.clear()
 
 
 # ---------------------------------------------------------------- 基础工具
@@ -164,12 +212,7 @@ def add_gloss(img, mask, alpha=95):
     img.alpha_composite(layer)
 
 
-def sticker(im, ow=9):
-    """给透明 PNG 加白色贴纸描边。"""
-    import numpy as np
-    im = im.convert('RGBA')
-    a = np.array(im.getchannel('A')) > 28
-    H, Wd = a.shape
+def _dilate(a, ow):
     pad = ow + 2
     ap = np.pad(a, pad)
     h = ap.copy()
@@ -180,11 +223,37 @@ def sticker(im, ow=9):
     for d in range(1, ow + 1):
         v[d:, :] |= h[:-d, :]
         v[:-d, :] |= h[d:, :]
-    om = Image.fromarray((v * 255).astype('uint8')).filter(ImageFilter.GaussianBlur(0.7)).point(lambda x: 255 if x > 60 else 0)
+    return v, pad
+
+
+def _mask_from(v):
+    return Image.fromarray((v * 255).astype('uint8')).filter(ImageFilter.GaussianBlur(0.7)).point(lambda x: 255 if x > 60 else 0)
+
+
+def sticker(im, ow=9, col=None, rim=None, rim_w=0):
+    """给透明 PNG 加贴纸描边；rim 为可选外圈颜色（在最外层扩 ow+rim_w 像素处画 rim 色，内侧 ow 像素画 col 色）。"""
+    im = im.convert('RGBA')
+    col = col or STICKER_COL
+    rim = STICKER_RIM if rim is None else rim
+    a = np.array(im.getchannel('A')) > 28
+    H, Wd = a.shape
+    total = ow + (rim_w if (rim is not None and rim_w > 0) else 0)
+    v, pad = _dilate(a, total)
     out = Image.new('RGBA', (Wd + 2 * pad, H + 2 * pad), (0, 0, 0, 0))
-    white = Image.new('RGBA', out.size, (255, 255, 255, 255))
-    white.putalpha(om)
-    out.alpha_composite(white)
+    if rim is not None and rim_w > 0:
+        rl = Image.new('RGBA', out.size, tuple(rim) + (255,))
+        rl.putalpha(_mask_from(v))
+        out.alpha_composite(rl)
+        v2, pad2 = _dilate(a, ow)
+        m2 = Image.new('L', out.size, 0)
+        m2.paste(_mask_from(v2), (pad - pad2, pad - pad2))
+        wl = Image.new('RGBA', out.size, tuple(col) + (255,))
+        wl.putalpha(m2)
+        out.alpha_composite(wl)
+    else:
+        wl = Image.new('RGBA', out.size, tuple(col) + (255,))
+        wl.putalpha(_mask_from(v))
+        out.alpha_composite(wl)
     out.alpha_composite(im, (pad, pad))
     return out
 
@@ -199,11 +268,11 @@ def paste_clip(canvas, im, pos):
     canvas.alpha_composite(im.crop((x0 - x, y0 - y, x1 - x, y1 - y)), (x0, y0))
 
 
-_whale_cache = {}
+_layer_cache = {}
 
 
 def _soft_bottom(im, fade=56):
-    """把裁切图底部渐隐，让小鲸鱼像从光标后面探出来，而不是硬边裁切。"""
+    """把裁切图底部渐隐，让角色像从光标后面探出来，而不是硬边裁切。"""
     import numpy as np
     a = np.array(im.getchannel('A')).astype(np.float32)
     H = a.shape[0]
@@ -216,23 +285,35 @@ def _soft_bottom(im, fade=56):
     return im
 
 
+CROP_BOX = {
+    'head': (116, 56, 564, 530),
+    'bust': (120, 190, 560, 560),
+    'mini': (168, 108, 536, 476),     # 小尺寸简化：只保留脸部与刘海，放大五官
+    'full': None,
+}
+
+
 def whale_layer(expr, h, crop='head', ow=9, flip=False, fade=56):
-    key = (expr, h, crop, ow, flip, fade)
-    if key in _whale_cache:
-        return _whale_cache[key]
+    key = (expr, h, crop, ow, flip, fade, SMALL)
+    if key in _layer_cache:
+        return _layer_cache[key]
+    if SMALL:
+        # 小尺寸简化方案：收紧到脸部、去掉底部渐隐、加粗描边，让 32/48px 下五官仍可辨
+        crop, fade, ow = 'mini', 0, max(ow, 11)
     src = Image.open(os.path.join(OUT, f'expr_{expr}.png')).convert('RGBA')
-    box = {'head': (116, 56, 564, 530), 'bust': (120, 190, 560, 560), 'full': None}[crop]
+    box = CROP_BOX[crop]
     im = src.crop(box) if box else src.crop(src.split()[-1].getbbox())
     if flip:
         im = im.transpose(Image.FLIP_LEFT_RIGHT)
-    st = sticker(im, ow=ow)
+    rim_w = 3 if (STICKER_RIM is not None and SMALL) else 2 if STICKER_RIM is not None else 0
+    st = sticker(im, ow=ow, rim_w=rim_w)
     if fade:
         st = _soft_bottom(st, fade)
     w0, h0 = st.size
     th = int(round(h * S))
     tw = int(round(th * w0 / h0))
     st = st.resize((tw, th), Image.LANCZOS)
-    _whale_cache[key] = st
+    _layer_cache[key] = st
     return st
 
 
@@ -574,29 +655,50 @@ SLOTS = [
 ]
 
 
-def main():
-    if os.path.isdir(DESIGN):
-        shutil.rmtree(DESIGN)
-    os.makedirs(DESIGN, exist_ok=True)
+def render_pack(pack):
+    """渲染一个包：先 full（384 设计、2x 超采样），再 small（96 设计、1x，脸部特写简化）。"""
+    out_dir = os.path.join(DESIGN_ROOT, pack)
+    if os.path.isdir(out_dir):
+        shutil.rmtree(out_dir)
+    os.makedirs(out_dir, exist_ok=True)
     manifest = []
-    for sid, key, label, kind, fps, fn, fname in SLOTS:
-        d = os.path.join(DESIGN, sid)
-        os.makedirs(d, exist_ok=True)
-        n = 12 if kind == 'ani' else 1
-        hs = None
-        for i in range(n):
-            t = i / n if kind == 'ani' else None
-            c, hs, desc = fn(t)
-            out = c.resize((W, W), Image.LANCZOS)
-            out.save(os.path.join(d, f'frame_{i:02d}.png'))
-        manifest.append({
-            'id': sid, 'key': key, 'label': label, 'kind': kind, 'fps': fps,
-            'frames': n, 'hotspot': list(hs), 'desc': desc, 'file': fname,
-        })
-        print('designed', sid, label, 'frames', n, 'hotspot', hs)
-    with open(os.path.join(DESIGN, 'manifest.json'), 'w', encoding='utf-8') as f:
+    for small in (False, True):
+        use_pack(pack, small=small)
+        print(f'=== pack {pack} small={small} S={S}')
+        for sid, key, label, kind, fps, fn, fname in SLOTS:
+            d = os.path.join(out_dir, sid)
+            os.makedirs(d, exist_ok=True)
+            n = 12 if kind == 'ani' else 1
+            hs = None
+            for i in range(n):
+                t = i / n if kind == 'ani' else None
+                c, hs, desc = fn(t)
+                if small:
+                    # 1x 设计稿（384 画布 1 倍光栅）→ 96px 简化帧
+                    c.resize((96, 96), Image.LANCZOS).save(os.path.join(d, f'frame_small_{i:02d}.png'))
+                else:
+                    c.resize((W, W), Image.LANCZOS).save(os.path.join(d, f'frame_{i:02d}.png'))
+            if not small:
+                if pack == 'gpt':
+                    desc = (desc.replace('小鲸鱼', 'GPT 角色').replace('蓝杆', '橙杆')
+                                .replace('蓝色 I 形', '橙色 I 形').replace('蓝手套', '橙手套')
+                                .replace('中心金点', '中心奶白点'))
+                manifest.append({
+                    'id': sid, 'key': key, 'label': label, 'kind': kind, 'fps': fps,
+                    'frames': n, 'hotspot': list(hs), 'desc': desc, 'file': fname,
+                    'pack': pack, 'set': PACKS[pack]['scheme'],
+                })
+                print('designed', sid, label, 'frames', n, 'hotspot', hs)
+    with open(os.path.join(out_dir, 'manifest.json'), 'w', encoding='utf-8') as f:
         json.dump(manifest, f, ensure_ascii=False, indent=2)
-    print('manifest saved')
+    print('manifest saved', pack)
+
+
+def main():
+    import sys
+    names = sys.argv[1:] or list(PACKS.keys())
+    for pk in names:
+        render_pack(pk)
 
 
 if __name__ == '__main__':

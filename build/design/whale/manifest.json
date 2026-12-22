@@ -1,0 +1,242 @@
+[
+  {
+    "id": "01",
+    "key": "Arrow",
+    "label": "正常选择",
+    "kind": "static",
+    "fps": 0,
+    "frames": 1,
+    "hotspot": [
+      14,
+      13
+    ],
+    "desc": "小鲸鱼贴着经典指针探头微笑，最日常的「正常选择」",
+    "file": "arrow",
+    "pack": "whale",
+    "set": "deepseek"
+  },
+  {
+    "id": "02",
+    "key": "Help",
+    "label": "帮助选择",
+    "kind": "ani",
+    "fps": 12,
+    "frames": 12,
+    "hotspot": [
+      12,
+      12
+    ],
+    "desc": "惊讶的小鲸鱼顶着晃动的问号徽章——「帮助选择」",
+    "file": "help",
+    "pack": "whale",
+    "set": "deepseek"
+  },
+  {
+    "id": "03",
+    "key": "AppStarting",
+    "label": "后台运行",
+    "kind": "ani",
+    "fps": 12,
+    "frames": 12,
+    "hotspot": [
+      12,
+      12
+    ],
+    "desc": "小鲸鱼在后台悄悄打字，三个小球轮流跳动——「后台运行」",
+    "file": "appstarting",
+    "pack": "whale",
+    "set": "deepseek"
+  },
+  {
+    "id": "04",
+    "key": "Wait",
+    "label": "忙碌",
+    "kind": "ani",
+    "fps": 12,
+    "frames": 12,
+    "hotspot": [
+      192,
+      194
+    ],
+    "desc": "困困的小鲸鱼被旋转光环包围——「忙碌」",
+    "file": "wait",
+    "pack": "whale",
+    "set": "deepseek"
+  },
+  {
+    "id": "05",
+    "key": "Crosshair",
+    "label": "精确选择",
+    "kind": "static",
+    "fps": 0,
+    "frames": 1,
+    "hotspot": [
+      172,
+      192
+    ],
+    "desc": "瞄准环 + 十字刻度，小鲸鱼在旁边两眼放光——「精确选择」",
+    "file": "crosshair",
+    "pack": "whale",
+    "set": "deepseek"
+  },
+  {
+    "id": "06",
+    "key": "IBeam",
+    "label": "文本选择",
+    "kind": "static",
+    "fps": 0,
+    "frames": 1,
+    "hotspot": [
+      150,
+      150
+    ],
+    "desc": "带衬线的蓝色 I 形光标，小鲸鱼眨眼探头——「文本选择」",
+    "file": "ibeam",
+    "pack": "whale",
+    "set": "deepseek"
+  },
+  {
+    "id": "07",
+    "key": "NWPen",
+    "label": "手写输入",
+    "kind": "static",
+    "fps": 0,
+    "frames": 1,
+    "hotspot": [
+      48,
+      338
+    ],
+    "desc": "金色笔尖的蓝杆钢笔，小鲸鱼在笔杆旁探头——「手写输入」",
+    "file": "nwpen",
+    "pack": "whale",
+    "set": "deepseek"
+  },
+  {
+    "id": "08",
+    "key": "No",
+    "label": "不可用",
+    "kind": "static",
+    "fps": 0,
+    "frames": 1,
+    "hotspot": [
+      162,
+      196
+    ],
+    "desc": "红色禁止环配上委屈的小鲸鱼——「不可用」",
+    "file": "no",
+    "pack": "whale",
+    "set": "deepseek"
+  },
+  {
+    "id": "09",
+    "key": "SizeNS",
+    "label": "垂直调整",
+    "kind": "static",
+    "fps": 0,
+    "frames": 1,
+    "hotspot": [
+      150,
+      192
+    ],
+    "desc": "上下双箭头，小鲸鱼在箭头后张望——「垂直调整大小」",
+    "file": "sizens",
+    "pack": "whale",
+    "set": "deepseek"
+  },
+  {
+    "id": "10",
+    "key": "SizeWE",
+    "label": "水平调整",
+    "kind": "static",
+    "fps": 0,
+    "frames": 1,
+    "hotspot": [
+      192,
+      208
+    ],
+    "desc": "左右双箭头，小鲸鱼趴在箭头上方——「水平调整大小」",
+    "file": "sizewe",
+    "pack": "whale",
+    "set": "deepseek"
+  },
+  {
+    "id": "11",
+    "key": "SizeNWSE",
+    "label": "对角调整一",
+    "kind": "static",
+    "fps": 0,
+    "frames": 1,
+    "hotspot": [
+      190,
+      192
+    ],
+    "desc": "左上—右下对角双箭头，小鲸鱼在右上角探头——「对角调整一」",
+    "file": "sizenwse",
+    "pack": "whale",
+    "set": "deepseek"
+  },
+  {
+    "id": "12",
+    "key": "SizeNESW",
+    "label": "对角调整二",
+    "kind": "static",
+    "fps": 0,
+    "frames": 1,
+    "hotspot": [
+      192,
+      194
+    ],
+    "desc": "左下—右上对角双箭头，小鲸鱼眨眼——「对角调整二」",
+    "file": "sizenesw",
+    "pack": "whale",
+    "set": "deepseek"
+  },
+  {
+    "id": "13",
+    "key": "SizeAll",
+    "label": "移动",
+    "kind": "static",
+    "fps": 0,
+    "frames": 1,
+    "hotspot": [
+      186,
+      192
+    ],
+    "desc": "四向移动箭头 + 中心金点，小鲸鱼元气满满——「移动」",
+    "file": "sizeall",
+    "pack": "whale",
+    "set": "deepseek"
+  },
+  {
+    "id": "14",
+    "key": "UpArrow",
+    "label": "候选选择",
+    "kind": "static",
+    "fps": 0,
+    "frames": 1,
+    "hotspot": [
+      150,
+      34
+    ],
+    "desc": "向上粗箭头，小鲸鱼托腮思考——「候选选择」",
+    "file": "uparrow",
+    "pack": "whale",
+    "set": "deepseek"
+  },
+  {
+    "id": "15",
+    "key": "Hand",
+    "label": "链接选择",
+    "kind": "static",
+    "fps": 0,
+    "frames": 1,
+    "hotspot": [
+      85,
+      46
+    ],
+    "desc": "竖起食指的蓝手套，小鲸鱼在掌边探头——「链接选择」",
+    "file": "hand",
+    "pack": "whale",
+    "set": "deepseek"
+  }
+]

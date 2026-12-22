@@ -11,9 +11,16 @@ render/*.err.log
 # 调试截图与探测位图
 build/win_*.png
 build/cursor_*.png
+build/cur_v2_*.png
+build/crop_*.png
+build/dbg_*.png
+build/probe_*.png
+build/fullscreen_small.png
+build/winrect.txt
 build/shot1*.png
 build/headtest*.png
 build/sheet_*.png
+build/zoom_small.png
 render/headtest*.png
 render/contact_expr.png
 render/contact_seq.png

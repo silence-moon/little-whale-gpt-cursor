@@ -1,20 +1,29 @@
 # -*- coding: utf-8 -*-
 """
-小鲸鱼光标 · 编码与打包资源
-输入：build/design/<id>/frame_XX.png（384x384）+ manifest.json
-输出：build/out/pack/*.cur|*.ani、build/out/ui/*.png、build/out/icon.ico、build/out/manifest_full.json
+光标皮肤 · 编码与打包资源（双包：whale / gpt）
+输入：build/design/<pack>/<id>/frame_XX.png（384x384 完整帧）
+      build/design/<pack>/<id>/frame_small_XX.png（96x96 小尺寸简化帧）
+      build/design/<pack>/manifest.json
+输出：build/out/pack/<pack>/*.cur|*.ani
+      build/out/ui/<pack>/u_<id>_<i>.png、hero.png、cover.png
+      build/out/icon_<pack>.ico、build/out/manifest_<pack>.json
+说明：32/48 两个小尺寸用简化帧缩小，64/96 用完整帧缩小；热点按各尺寸所在帧重新校验。
 """
-import os, json, struct, shutil, math
-from PIL import Image
+import os, json, struct, shutil, sys, io
+from PIL import Image, ImageDraw
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(BASE, '..')
-DESIGN = os.path.join(BASE, 'design')
+DESIGN_ROOT = os.path.join(BASE, 'design')
 OUT = os.path.join(BASE, 'out')
-PACK = os.path.join(OUT, 'pack')
-UI = os.path.join(OUT, 'ui')
 SIZES = [32, 48, 64, 96]
+SMALL_SIZES = [32, 48]
 DESIGN_W = 384
+
+PACKS = {
+    'whale': {'icon_bg': ((110, 140, 255), (140, 165, 255)), 'icon_src': ('render', 'out', 'expr_happy.png')},
+    'gpt': {'icon_bg': ((242, 112, 45), (255, 160, 90)), 'icon_src': ('render', 'out', 'gpt', 'expr_happy.png')},
+}
 
 
 # ------------------------------------------------------------------ CUR
@@ -59,7 +68,6 @@ def riff_chunk(fourcc, data):
 
 def build_ani(frame_curs, jif_rate=5):
     n = len(frame_curs)
-    # cbSizeOf, cFrames, cSteps=n, cx=0, cy=0, cBitCount=32, cPlanes=1, JifRate, AF_ICON
     anih = struct.pack('<IIIIIIIII', 36, n, n, 0, 0, 32, 1, jif_rate, 0x1)
     rate = riff_chunk(b'rate', b''.join(struct.pack('<I', jif_rate) for _ in range(n)))
     fram = b'fram' + b''.join(riff_chunk(b'icon', c) for c in frame_curs)
@@ -78,7 +86,7 @@ def hotspot_for(im, hx_d, hy_d):
     if a.getpixel((hx, hy)) >= 40:
         return hx, hy
     best = None
-    for rad in range(1, 9):
+    for rad in range(1, 12):
         for dy in range(-rad, rad + 1):
             for dx in range(-rad, rad + 1):
                 x, y = hx + dx, hy + dy
@@ -139,31 +147,78 @@ def parse_ani(buf):
     return info
 
 
-def main():
-    if os.path.isdir(OUT):
-        shutil.rmtree(OUT)
-    os.makedirs(PACK); os.makedirs(UI)
-    manifest = json.load(open(os.path.join(DESIGN, 'manifest.json'), encoding='utf-8'))
+def build_icon(pack):
+    bg = PACKS[pack]['icon_bg']
+    src_path = os.path.join(SRC, *PACKS[pack]['icon_src'])
+    src = Image.open(src_path).convert('RGBA')
+    wb = src.crop(src.split()[-1].getbbox())
+    icon_sizes = [16, 24, 32, 48, 64, 128, 256]
+    icons = []
+    for s in icon_sizes:
+        canvas = Image.new('RGBA', (s, s), (0, 0, 0, 0))
+        mask = Image.new('L', (s * 4, s * 4), 0)
+        ImageDraw.Draw(mask).rounded_rectangle([0, 0, s * 4 - 1, s * 4 - 1], radius=int(s * 4 * 0.23), fill=255)
+        mask = mask.resize((s, s), Image.LANCZOS)
+        g = Image.new('RGBA', (s, s))
+        for yy in range(s):
+            for xx in range(s):
+                t = (xx + yy) / (2 * s)
+                g.putpixel((xx, yy), (int(bg[0][0] + (bg[1][0] - bg[0][0]) * t),
+                                      int(bg[0][1] + (bg[1][1] - bg[0][1]) * t),
+                                      int(bg[0][2] + (bg[1][2] - bg[0][2]) * t), 255))
+        canvas.paste(g, (0, 0), mask)
+        th = int(s * 0.88)
+        tw = int(th * wb.width / wb.height)
+        wl = wb.resize((tw, th), Image.LANCZOS)
+        canvas.alpha_composite(wl, ((s - tw) // 2, int(s * 0.07)))
+        icons.append(canvas)
+    blobs = []
+    for s, im in zip(icon_sizes, icons):
+        b = io.BytesIO(); im.save(b, 'PNG'); blobs.append(b.getvalue())
+    hdr = struct.pack('<HHH', 0, 1, len(icons))
+    off = 6 + 16 * len(icons)
+    ent = b''
+    for s, b in zip(icon_sizes, blobs):
+        ent += struct.pack('<BBBBHHII', s % 256, s % 256, 0, 0, 1, 32, len(b), off)
+        off += len(b)
+    ico_path = os.path.join(OUT, f'icon_{pack}.ico')
+    with open(ico_path, 'wb') as f:
+        f.write(hdr + ent + b''.join(blobs))
+    print('icon', pack, os.path.getsize(ico_path))
+
+
+def encode_pack(pack):
+    design = os.path.join(DESIGN_ROOT, pack)
+    pack_dir = os.path.join(OUT, 'pack', pack)
+    ui_dir = os.path.join(OUT, 'ui', pack)
+    os.makedirs(pack_dir, exist_ok=True)
+    os.makedirs(ui_dir, exist_ok=True)
+    manifest = json.load(open(os.path.join(design, 'manifest.json'), encoding='utf-8'))
     full = []
     for m in manifest:
         sid, key, fname, kind = m['id'], m['key'], m['file'], m['kind']
         n = m['frames']
-        frames = [Image.open(os.path.join(DESIGN, sid, f'frame_{i:02d}.png')).convert('RGBA') for i in range(n)]
-        # 各尺寸帧 + 热点
-        sized = [[(s, f.resize((s, s), Image.LANCZOS)) for s in SIZES] for f in frames]
+        frames = [Image.open(os.path.join(design, sid, f'frame_{i:02d}.png')).convert('RGBA') for i in range(n)]
+        smalls = [Image.open(os.path.join(design, sid, f'frame_small_{i:02d}.png')).convert('RGBA') for i in range(n)]
+        # 每个尺寸的帧：32/48 用简化帧，64/96 用完整帧
+        sized = []
+        for i in range(n):
+            row = []
+            for s in SIZES:
+                src_im = smalls[i] if s in SMALL_SIZES else frames[i]
+                row.append((s, src_im.resize((s, s), Image.LANCZOS)))
+            sized.append(row)
         hotspots = {}
         for si, s in enumerate(SIZES):
             hotspots[s] = hotspot_for(sized[0][si][1], m['hotspot'][0], m['hotspot'][1])
-        # 热点的亚像素位置（用 384 设计坐标归一化）
-        hx_d, hy_d = m['hotspot']
         ext = 'ani' if kind == 'ani' else 'cur'
         outname = f"{sid}_{fname}.{ext}"
         if kind == 'ani':
             curs = [build_cur([(s, f, hotspots[s][0], hotspots[s][1]) for s, f in sized[i]]) for i in range(n)]
-            data = build_ani(curs, jif_rate=5)   # 12 fps
+            data = build_ani(curs, jif_rate=5)
         else:
             data = build_cur([(s, f, hotspots[s][0], hotspots[s][1]) for s, f in sized[0]])
-        path = os.path.join(PACK, outname)
+        path = os.path.join(pack_dir, outname)
         with open(path, 'wb') as f:
             f.write(data)
         # ---------------- 校验
@@ -180,7 +235,6 @@ def main():
             assert len(ents) == len(SIZES)
             for s, e in zip(SIZES, ents):
                 assert e['w'] == s and e['bpp'] == 32
-        # 热点必须落在实色像素
         for si, s in enumerate(SIZES):
             hx, hy = hotspots[s]
             alpha0 = sized[0][si][1].getchannel('A').getpixel((hx, hy))
@@ -195,64 +249,39 @@ def main():
                     assert (e['hsx'], e['hsy']) == (hx, hy), 'ani frame hotspot mismatch'
         # UI 帧（192px）
         for i, f in enumerate(frames):
-            f.resize((192, 192), Image.LANCZOS).save(os.path.join(UI, f'u_{sid}_{i:02d}.png'))
+            f.resize((192, 192), Image.LANCZOS).save(os.path.join(ui_dir, f'u_{sid}_{i:02d}.png'))
         size_bytes = os.path.getsize(path)
-        print(f'{outname:20s} {size_bytes/1024:7.1f} KB  hotspots={hotspots}')
+        print(f'[{pack}] {outname:20s} {size_bytes/1024:7.1f} KB  hotspots={hotspots}')
         full.append({**m, 'file': outname, 'bytes': size_bytes,
                      'hotspots': {str(k): list(v) for k, v in hotspots.items()}})
 
-    # ---------------- 应用图标（圆角蓝底 + 小鲸鱼）
-    src = Image.open(os.path.join(SRC, 'render', 'out', 'expr_happy.png')).convert('RGBA')
+    build_icon(pack)
+    src_path = os.path.join(SRC, *PACKS[pack]['icon_src'])
+    src = Image.open(src_path).convert('RGBA')
     wb = src.crop(src.split()[-1].getbbox())
-    icon_sizes = [16, 24, 32, 48, 64, 128, 256]
-    icons = []
-    for s in icon_sizes:
-        canvas = Image.new('RGBA', (s, s), (0, 0, 0, 0))
-        # 圆角方形底
-        from PIL import ImageDraw
-        grad = Image.new('RGBA', (s, s), (0, 0, 0, 0))
-        dr = ImageDraw.Draw(grad)
-        mask = Image.new('L', (s * 4, s * 4), 0)
-        ImageDraw.Draw(mask).rounded_rectangle([0, 0, s * 4 - 1, s * 4 - 1], radius=int(s * 4 * 0.23), fill=255)
-        mask = mask.resize((s, s), Image.LANCZOS)
-        g = Image.new('RGBA', (s, s))
-        for yy in range(s):
-            for xx in range(s):
-                t = (xx + yy) / (2 * s)
-                g.putpixel((xx, yy), (int(110 + 30 * t), int(140 + 25 * t), 255, 255))
-        grad.paste(g, (0, 0), mask)
-        # 小鲸鱼放中间（占 86%）
-        th = int(s * 0.88)
-        tw = int(th * wb.width / wb.height)
-        wl = wb.resize((tw, th), Image.LANCZOS)
-        grad.alpha_composite(wl, ((s - tw) // 2, int(s * 0.07)))
-        icons.append(grad)
-    # 写 ICO（内嵌 PNG 条目）
-    import io
-    ico_path = os.path.join(OUT, 'icon.ico')
-    blobs = []
-    for s, im in zip(icon_sizes, icons):
-        b = io.BytesIO(); im.save(b, 'PNG'); blobs.append(b.getvalue())
-    hdr = struct.pack('<HHH', 0, 1, len(icons))
-    off = 6 + 16 * len(icons)
-    ent = b''
-    for s, b in zip(icon_sizes, blobs):
-        ent += struct.pack('<BBBBHHII', s % 256, s % 256, 0, 0, 1, 32, len(b), off)
-        off += len(b)
-    with open(ico_path, 'wb') as f:
-        f.write(hdr + ent + b''.join(blobs))
-    print('icon.ico', os.path.getsize(ico_path))
-
-    # ---------------- UI 头像 / 插画
     hero = wb.resize((round(256 * wb.width / wb.height), 256), Image.LANCZOS)
-    hero.save(os.path.join(UI, 'hero.png'))
-    # 静态封面（给 README / 预览用）
-    cover = Image.open(os.path.join(DESIGN, '01', 'frame_00.png')).convert('RGBA').resize((160, 160), Image.LANCZOS)
-    cover.save(os.path.join(UI, 'cover.png'))
-
-    with open(os.path.join(OUT, 'manifest_full.json'), 'w', encoding='utf-8') as f:
+    hero.save(os.path.join(ui_dir, 'hero.png'))
+    cover = Image.open(os.path.join(design, '01', 'frame_00.png')).convert('RGBA').resize((160, 160), Image.LANCZOS)
+    cover.save(os.path.join(ui_dir, 'cover.png'))
+    with open(os.path.join(OUT, f'manifest_{pack}.json'), 'w', encoding='utf-8') as f:
         json.dump(full, f, ensure_ascii=False, indent=2)
-    print('ALL OK, slots =', len(full))
+    print('pack done', pack, 'slots =', len(full))
+
+
+def main():
+    packs = sys.argv[1:] or list(PACKS.keys())
+    if not os.path.isdir(OUT):
+        os.makedirs(OUT)
+    if len(packs) == len(PACKS):
+        for sub in ('pack', 'ui'):
+            d = os.path.join(OUT, sub)
+            if os.path.isdir(d):
+                shutil.rmtree(d)
+    os.makedirs(os.path.join(OUT, 'pack'), exist_ok=True)
+    os.makedirs(os.path.join(OUT, 'ui'), exist_ok=True)
+    for pk in packs:
+        encode_pack(pk)
+    print('ALL OK')
 
 
 if __name__ == '__main__':

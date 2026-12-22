@@ -1,0 +1,242 @@
+[
+  {
+    "id": "01",
+    "key": "Arrow",
+    "label": "正常选择",
+    "kind": "static",
+    "fps": 0,
+    "frames": 1,
+    "hotspot": [
+      14,
+      13
+    ],
+    "desc": "GPT 角色贴着经典指针探头微笑，最日常的「正常选择」",
+    "file": "arrow",
+    "pack": "gpt",
+    "set": "chatgpt"
+  },
+  {
+    "id": "02",
+    "key": "Help",
+    "label": "帮助选择",
+    "kind": "ani",
+    "fps": 12,
+    "frames": 12,
+    "hotspot": [
+      12,
+      12
+    ],
+    "desc": "惊讶的GPT 角色顶着晃动的问号徽章——「帮助选择」",
+    "file": "help",
+    "pack": "gpt",
+    "set": "chatgpt"
+  },
+  {
+    "id": "03",
+    "key": "AppStarting",
+    "label": "后台运行",
+    "kind": "ani",
+    "fps": 12,
+    "frames": 12,
+    "hotspot": [
+      12,
+      12
+    ],
+    "desc": "GPT 角色在后台悄悄打字，三个小球轮流跳动——「后台运行」",
+    "file": "appstarting",
+    "pack": "gpt",
+    "set": "chatgpt"
+  },
+  {
+    "id": "04",
+    "key": "Wait",
+    "label": "忙碌",
+    "kind": "ani",
+    "fps": 12,
+    "frames": 12,
+    "hotspot": [
+      192,
+      194
+    ],
+    "desc": "困困的GPT 角色被旋转光环包围——「忙碌」",
+    "file": "wait",
+    "pack": "gpt",
+    "set": "chatgpt"
+  },
+  {
+    "id": "05",
+    "key": "Crosshair",
+    "label": "精确选择",
+    "kind": "static",
+    "fps": 0,
+    "frames": 1,
+    "hotspot": [
+      172,
+      192
+    ],
+    "desc": "瞄准环 + 十字刻度，GPT 角色在旁边两眼放光——「精确选择」",
+    "file": "crosshair",
+    "pack": "gpt",
+    "set": "chatgpt"
+  },
+  {
+    "id": "06",
+    "key": "IBeam",
+    "label": "文本选择",
+    "kind": "static",
+    "fps": 0,
+    "frames": 1,
+    "hotspot": [
+      150,
+      150
+    ],
+    "desc": "带衬线的橙色 I 形光标，GPT 角色眨眼探头——「文本选择」",
+    "file": "ibeam",
+    "pack": "gpt",
+    "set": "chatgpt"
+  },
+  {
+    "id": "07",
+    "key": "NWPen",
+    "label": "手写输入",
+    "kind": "static",
+    "fps": 0,
+    "frames": 1,
+    "hotspot": [
+      48,
+      338
+    ],
+    "desc": "金色笔尖的橙杆钢笔，GPT 角色在笔杆旁探头——「手写输入」",
+    "file": "nwpen",
+    "pack": "gpt",
+    "set": "chatgpt"
+  },
+  {
+    "id": "08",
+    "key": "No",
+    "label": "不可用",
+    "kind": "static",
+    "fps": 0,
+    "frames": 1,
+    "hotspot": [
+      162,
+      196
+    ],
+    "desc": "红色禁止环配上委屈的GPT 角色——「不可用」",
+    "file": "no",
+    "pack": "gpt",
+    "set": "chatgpt"
+  },
+  {
+    "id": "09",
+    "key": "SizeNS",
+    "label": "垂直调整",
+    "kind": "static",
+    "fps": 0,
+    "frames": 1,
+    "hotspot": [
+      150,
+      192
+    ],
+    "desc": "上下双箭头，GPT 角色在箭头后张望——「垂直调整大小」",
+    "file": "sizens",
+    "pack": "gpt",
+    "set": "chatgpt"
+  },
+  {
+    "id": "10",
+    "key": "SizeWE",
+    "label": "水平调整",
+    "kind": "static",
+    "fps": 0,
+    "frames": 1,
+    "hotspot": [
+      192,
+      208
+    ],
+    "desc": "左右双箭头，GPT 角色趴在箭头上方——「水平调整大小」",
+    "file": "sizewe",
+    "pack": "gpt",
+    "set": "chatgpt"
+  },
+  {
+    "id": "11",
+    "key": "SizeNWSE",
+    "label": "对角调整一",
+    "kind": "static",
+    "fps": 0,
+    "frames": 1,
+    "hotspot": [
+      190,
+      192
+    ],
+    "desc": "左上—右下对角双箭头，GPT 角色在右上角探头——「对角调整一」",
+    "file": "sizenwse",
+    "pack": "gpt",
+    "set": "chatgpt"
+  },
+  {
+    "id": "12",
+    "key": "SizeNESW",
+    "label": "对角调整二",
+    "kind": "static",
+    "fps": 0,
+    "frames": 1,
+    "hotspot": [
+      192,
+      194
+    ],
+    "desc": "左下—右上对角双箭头，GPT 角色眨眼——「对角调整二」",
+    "file": "sizenesw",
+    "pack": "gpt",
+    "set": "chatgpt"
+  },
+  {
+    "id": "13",
+    "key": "SizeAll",
+    "label": "移动",
+    "kind": "static",
+    "fps": 0,
+    "frames": 1,
+    "hotspot": [
+      186,
+      192
+    ],
+    "desc": "四向移动箭头 + 中心奶白点，GPT 角色元气满满——「移动」",
+    "file": "sizeall",
+    "pack": "gpt",
+    "set": "chatgpt"
+  },
+  {
+    "id": "14",
+    "key": "UpArrow",
+    "label": "候选选择",
+    "kind": "static",
+    "fps": 0,
+    "frames": 1,
+    "hotspot": [
+      150,
+      34
+    ],
+    "desc": "向上粗箭头，GPT 角色托腮思考——「候选选择」",
+    "file": "uparrow",
+    "pack": "gpt",
+    "set": "chatgpt"
+  },
+  {
+    "id": "15",
+    "key": "Hand",
+    "label": "链接选择",
+    "kind": "static",
+    "fps": 0,
+    "frames": 1,
+    "hotspot": [
+      85,
+      46
+    ],
+    "desc": "竖起食指的橙手套，GPT 角色在掌边探头——「链接选择」",
+    "file": "hand",
+    "pack": "gpt",
+    "set": "chatgpt"
+  }
+]
