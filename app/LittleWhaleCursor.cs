@@ -316,6 +316,10 @@ namespace LittleWhaleCursor
             EnsurePackExtracted(_pack);
             _appliedPack = IsAppliedPack();
 
+            // 表单默认光标用皮肤箭头（加载失败则保持系统默认）
+            Cursor initArrow = SkinArrowCursor();
+            if (initArrow != null) Cursor = initArrow;
+
             _timer.Interval = 45;
             _timer.Tick += delegate { Invalidate(); };
             _timer.Start();
@@ -678,6 +682,12 @@ namespace LittleWhaleCursor
             }
             catch { }
             return null;
+        }
+
+        // 表单默认箭头：始终用当前包的皮肤箭头，避免回退到系统默认 Aero 箭头
+        private Cursor SkinArrowCursor()
+        {
+            return TrialCursor("01");
         }
 
         // ================================================================ 绘制工具
@@ -1102,8 +1112,10 @@ namespace LittleWhaleCursor
             _pack = newPack;
             _p = DefOf(_pack);
             Text = _p.WindowTitle;
+            EnsurePackExtracted(_pack);
             LoadPackUi(_pack);
-            Cursor = Cursors.Default;
+            Cursor sk = SkinArrowCursor();
+            if (sk != null) Cursor = sk;
             _trialHover = null;
             Invalidate();
         }
@@ -1119,11 +1131,11 @@ namespace LittleWhaleCursor
             string ht = HitTrial(p);
             bool dirty = hc != _hoverCard || hb != _hoverBtn || hcl != _hoverClose || hmn != _hoverMin || ht != _trialHover || htab != _hoverTab;
             _hoverCard = hc; _hoverBtn = hb; _hoverClose = hcl; _hoverMin = hmn; _trialHover = ht; _hoverTab = htab;
-            Cursor wanted = Cursors.Default;
+            Cursor wanted = SkinArrowCursor();
             string wantId = ht != null ? ht : "01";   // 非试笔区：用当前包的箭头做窗口内预览
             Cursor tc = TrialCursor(wantId);
             if (tc != null) wanted = tc;
-            if (Cursor != wanted) Cursor = wanted;
+            if (wanted != null && Cursor != wanted) Cursor = wanted;
             if (dirty) Invalidate();
         }
 
@@ -1131,7 +1143,8 @@ namespace LittleWhaleCursor
         {
             base.OnMouseLeave(e);
             _hoverCard = -1; _hoverBtn = -1; _hoverClose = false; _hoverMin = false; _trialHover = null; _hoverTab = -1;
-            Cursor = Cursors.Default;
+            Cursor sk = SkinArrowCursor();
+            if (sk != null) Cursor = sk;
             Invalidate();
         }
 
