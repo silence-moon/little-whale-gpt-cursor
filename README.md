@@ -1,8 +1,8 @@
 # Cursor Skins · Windows 个性化鼠标光标皮肤
 
-基于自研流水线生成的 Windows 鼠标光标皮肤（CUR 静态 / ANI 动态），配套单文件 WinForms 应用：内嵌两套角色资源、运行期实时跟随中英文输入态、一键应用、自动备份、可还原。
+基于自研流水线生成的 Windows 鼠标光标皮肤（CUR 静态 / ANI 动态），配套单文件 WinForms 应用：内嵌两套角色资源、运行期实时跟随中英文输入态、系统托盘常驻、一键应用、自动备份、可还原。
 
-## 当前版本：v2 · 双角色双语言
+## 当前版本：v2 · 双角色双语言（实时跟随 + 系统托盘）
 
 | 系统 UI 语言 | 光标包 | 角色 | 指针主色 | 界面语言 |
 |---|---|---|---|---|
@@ -12,7 +12,8 @@
 - **实时自动跟随（默认 `auto`）**：程序运行期间约每 120ms 侦测一次前台窗口的输入态——`GetKeyboardLayout` 非中文键盘布局 → `gpt`；中文布局（如 0x0804）则用 `ImmGetDefaultIMEWnd` + `WM_IME_CONTROL / IMC_GETCONVERSIONMODE` 读转换模式，`IME_CMODE_NATIVE (0x0001)` 置位 → 中文 `whale`，否则英文 `gpt`。已点过「应用」的情况下，输入态变化后会自动 `SwitchPack` + `ApplyCursors`（写注册表 15 项 + `SetSystemCursor`），约 0.1–0.25s 内把系统光标实时换成对应角色，无需重新点应用。读不到状态（超时/异常）保持上次角色；本程序自身窗口无文本焦点时 IME 常为默认 0，仅在明确为中文态时才采信，避免点一下本窗口就误切英文。
 - **手动锁定**：顶部三态分段控件「自动 / 中文·小鲸鱼 / EN·GPT」，选择写入 `HKCU\Software\CursorSkins\Mode`（`auto` / `whale` / `gpt`），重启后保留。选择 `whale` / `gpt` 即固定该角色、不再自动跟随；重新点「自动」立即恢复跟随当前输入态。
 - **已启用时切换**：点标签立即把系统光标换成对应包（备份只在首次写入，仍可一键还原到最初系统方案）。
-- **单 exe 内嵌两套**：`out/LittleWhaleCursor.exe` 约 9.6 MB，内嵌 30 个光标文件（2×15）+ 96 张界面帧 + 2 张角色头像，不依赖外部文件。
+- **系统托盘常驻**：启动即在托盘显示图标（随当前角色切换鲸鱼/ GPT 图标），悬停提示当前角色、模式与启用状态。点最小化或关闭按钮（×）只隐藏到托盘、不退出，后台继续实时跟随并切换系统光标；单击托盘图标恢复主窗口。右键菜单：显示主窗口 / 自动跟随 / 锁定·中文小鲸鱼 / 锁定·EN·GPT（带复选标记）/ 一键应用当前光标 / 恢复系统光标 / 打开光标文件夹 / 退出。退出后不再自动跟随，已应用的系统光标保持现状。
+- **单 exe 内嵌两套**：`out/LittleWhaleCursor.exe` 约 9.8 MB，内嵌 30 个光标文件（2×15）+ 96 张界面帧 + 2 张角色头像 + 2 个多尺寸应用图标，不依赖外部文件。
 - **小尺寸简化帧**：每个槽位 32/48px 用简化帧（去发丝/围裙细节、加粗描边、裁剪头部），64/96px 用完整帧；CUR 内嵌 32/48/64/96 四档。
 - 15 个标准系统光标槽位：Arrow / Help / AppStarting / Wait / Crosshair / IBeam / NWPen / No / SizeNS / SizeWE / SizeNWSE / SizeNESW / SizeAll / UpArrow / Hand；其中 Help / AppStarting / Wait 为 12 帧 · 12fps ANI，其余 12 枚为静态 CUR。
 - 应用机制：注册表 `HKCU\Control Panel\Cursors` 写 15 项 + `SetSystemCursor` 即时替换当前会话 + `SPI_SETCURSORS` 刷新；首次应用自动备份原方案到 `%LOCALAPPDATA%\CursorSkins\original.txt`，可一键还原；仅写 HKCU，免管理员权限。
@@ -31,7 +32,7 @@ build/
   make_assets.py              # 渲染帧 → 384×384 光标图稿（PIL，2x 超采样 + 矢量蒙版 + 贴纸描边），双包 + 小尺寸简化帧
   encode_cursors.py           # 双包图稿 → CUR/ANI 编码 + 校验，产出 out/pack/<pack>、out/ui/<pack>、icon_<pack>.ico、manifest_<pack>.json
   sheet_v2.py                 # 验收一览图（深浅底、32/48 小尺寸对照）
-  build.rsp                   # csc 编译响应文件（相对路径，cwd=build；资源名 cur.<pack>.<id> / ui.<pack>.<id>.<ii> / hero.<pack>）
+  build.rsp                   # csc 编译响应文件（相对路径，cwd=build；资源名 cur.<pack>.<id> / ui.<pack>.<id>.<ii> / hero.<pack> / icon.<pack>）
   test_v2.ps1                 # v2 回归：初始→切 GPT→应用→探测真实系统光标→切鲸鱼→自动→还原→注册表核对
   test_apply.ps1              # v1 应用/还原测试脚本（历史）
   design/<pack>/<id>/frame_XX.png         # 384px 完整设计帧
@@ -72,6 +73,11 @@ docs/                         # 预览图与文档（PLAN_v2.md、光标一览�
   - 用 `GetCursorInfo` 抓真实系统 I-beam 位图：英文态为橙色 GPT（橙色像素 78、蓝色 0），中文态为蓝色小鲸鱼（蓝色像素 204、橙色 0），证明实际系统光标（不只是界面预览）随输入态改变。
   - 手动锁定「EN·GPT」后测试器持续切 0x401/0x0，标题与 Arrow 始终保持 gpt；锁定「中文·小鲸鱼」同理保持 whale；点回「自动」后立即恢复随输入态翻转。
   - 说明：本机唯一键盘布局为 `00000804`（微软拼音），切「中/英」不改变 HKL，只能靠 IME conversion mode 判定；若系统安装并切到英文键盘布局（HKL 主语言非 0x04）则直接判为英文 `gpt`。
+- 系统托盘实测（2026-12-22，实机鼠标点击通知区溢出面板 + 窗口消息）：
+  - 托盘图标出现在通知区域溢出面板首位，图标随角色变色（鲸鱼态为蓝紫角色图标、GPT 态为橙色角色图标）；悬停工具提示随状态更新。
+  - 右键菜单完整显示且复选标记与当前模式一致；点击「自动跟随」写回 `Mode=auto`；点击「恢复系统光标」→ 15 项恢复 `C:\Windows\cursors\aero_*` / 默认值、`original.txt` 删除；点击「一键应用当前光标」→ 重新写入 `pack\whale\*` 并重建 `original.txt`（内容为 Aero 基线）。
+  - 点击窗口最小化按钮或关闭按钮（×）→ 窗口隐藏、进程存活；隐藏期间自动跟随仍在工作：前台切到中文窗口（Clash Verge，conv 0x401）→ Arrow=whale，切到英文窗口（腾讯会议，conv 0x0）→ Arrow=gpt。
+  - 单击托盘图标 → 主窗口重新显示并激活；右键菜单「退出」→ 进程结束、托盘图标移除，已应用的 `pack\whale\*` 保留。
 
 ## 技术备忘
 
@@ -79,12 +85,13 @@ docs/                         # 预览图与文档（PLAN_v2.md、光标一览�
 - `SPI_SETCURSORS` 的 `fWinIni` 必须为 0；单独 reload 在部分系统上不生效，需配合 `SetSystemCursor` 做会话内即时替换。
 - 小尺寸（32/48）热点由 384 设计坐标线性换算，`encode_cursors.py` 编码后逐尺寸校验热点落在不透明像素上；C# 端热点标注用同一比例。
 - 编译源码含中文，响应文件需 `/codepage:65001`。
-- 资源名：`cur.<pack>.<id>`、`ui.<pack>.<id>.<ii>`、`hero.<pack>`；改 `build.rsp` 时与 C# 内 `Res(...)` 保持一致。
+- 资源名：`cur.<pack>.<id>`、`ui.<pack>.<id>.<ii>`、`hero.<pack>`、`icon.<pack>`；改 `build.rsp` 时与 C# 内 `Res(...)` 保持一致。
+- 系统托盘：`NotifyIcon` + `ContextMenuStrip`，窗口与托盘共用 `SetMode / ApplyCurrentPack / RestoreSystemCursors / OpenPackFolder`；`OnFormClosing` 对 `CloseReason.UserClosing` 取消关闭并 `Hide()`，托盘「退出」置 `_reallyExit=true` 后 `_tray.Visible=false` 再 `Close()`；托盘图标与窗口图标由 `icon.whale` / `icon.gpt` 两枚内嵌多尺寸 ico 随 `_pack` 切换，`UpdateTrayVisuals()` 同步图标与工具提示（≤60 字符）。
 - 输入态侦测：`GetWindowThreadProcessId(fg)` 取前台线程 → `GetKeyboardLayout(tid)`（低 16 位为主语言 ID，`& 0x3FF == 0x04` 即中文）→ `ImmGetDefaultIMEWnd(fg)` 取 IME 默认窗口 → `SendMessageTimeout(..., WM_IME_CONTROL=0x0283, IMC_GETCONVERSIONMODE=0x0001, ..., SMTO_ABORTIFHUNG, 80ms, out mode)`，`mode & IME_CMODE_NATIVE (0x0001)` 判断中/英。跨进程读取可用；`SendMessageTimeout` 避免输入法卡死时阻塞 UI 线程；当 `_mode != "auto"` 时仍更新 `_inputPack` 但不应用，切回自动立即取用最新值。
 
 ## 已知限制
 
 - 跨注销/重启后系统是否自动按注册表方案加载光标未实测（应用重启后的包记忆已验证）。
-- 应用图标固定为鲸鱼 ico（`/win32icon` 不支持按包切换）。
+- exe 文件本身的图标固定为鲸鱼 ico（`/win32icon` 不支持按包切换）；运行期窗口图标与托盘图标按当前角色动态切换（`icon.whale` / `icon.gpt` 内嵌资源）。
 - 实时跟随依据「当前前台窗口」的输入法状态：切到不同程序时才更新；若目标程序为标准 IMM32 输入法（微软拼音等）可正常读到；个别自绘/TSF 专用输入法、以管理员身份运行而本程序非管理员的窗口可能读不到状态，此时保持上一次角色。需要固定某一角色时点顶部手动标签即可。
 - 角色素材源自 Coopanion 内置资源二次合成，仅限自用/内部分享；对外发布需先确认素材授权。

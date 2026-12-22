@@ -305,6 +305,14 @@ namespace LittleWhaleCursor
         private string _status = "";
         private bool _statusGood = true;
 
+        // ---------------- 系统托盘
+        private NotifyIcon _tray;
+        private ContextMenuStrip _trayMenu;
+        private ToolStripMenuItem _miShow, _miAuto, _miWhale, _miGpt, _miApply, _miRestore, _miFolder, _miExit;
+        private Icon _icoWhale, _icoGpt, _fallbackIcon;
+        private bool _reallyExit;
+        private bool _trayHintShown;
+
         private string DataDir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CursorSkins"); } }
         private string PackDir(string pack) { return Path.Combine(Path.Combine(DataDir, "pack"), pack); }
         private string BackupPath { get { return Path.Combine(DataDir, "original.txt"); } }
@@ -317,7 +325,7 @@ namespace LittleWhaleCursor
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(CW, CH);
             BackColor = Color.FromArgb(9, 13, 33);
-            try { this.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+            try { _fallbackIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); if (_fallbackIcon != null) this.Icon = _fallbackIcon; } catch { }
             Font = new Font("Microsoft YaHei UI", 12f, FontStyle.Regular, GraphicsUnit.Pixel);
 
             _whaleDef = PackDef.Whale();
@@ -335,6 +343,7 @@ namespace LittleWhaleCursor
             LoadResources();
             EnsurePackExtracted(_pack);
             _appliedPack = IsAppliedPack();
+            BuildTray();
 
             // 表单默认光标用皮肤箭头（加载失败则保持系统默认）
             Cursor initArrow = SkinArrowCursor();
@@ -353,7 +362,7 @@ namespace LittleWhaleCursor
                 _lastLangPollMs = now;
                 PollInputLanguage();
             }
-            Invalidate();
+            if (Visible) Invalidate();
         }
 
         // ================================================================ 语言 / 模式
@@ -468,7 +477,8 @@ namespace LittleWhaleCursor
                     _status = DefOf(target).StatusApplyFail + msg;
                 }
             }
-            Invalidate();
+            UpdateTrayVisuals();
+            if (Visible) Invalidate();
         }
 
         private string EffectivePack()
@@ -516,6 +526,20 @@ namespace LittleWhaleCursor
 
         private void LoadResources()
         {
+            // 托盘 / 窗口图标：两套角色各内嵌一个多尺寸 ico
+            foreach (string pk in new string[] { "whale", "gpt" })
+            {
+                using (Stream st = Res("icon." + pk))
+                {
+                    if (st == null) continue;
+                    try
+                    {
+                        Icon ic = new Icon(st);
+                        if (pk == "gpt") _icoGpt = ic; else _icoWhale = ic;
+                    }
+                    catch { }
+                }
+            }
             foreach (string pk in new string[] { "whale", "gpt" })
             {
                 using (Stream st = Res("hero." + pk))
@@ -1214,6 +1238,7 @@ namespace LittleWhaleCursor
             _pack = newPack;
             _p = DefOf(_pack);
             Text = _p.WindowTitle;
+            UpdateTrayVisuals();
             EnsurePackExtracted(_pack);
             LoadPackUi(_pack);
             Cursor sk = SkinArrowCursor();
@@ -1256,7 +1281,7 @@ namespace LittleWhaleCursor
             if (e.Button != MouseButtons.Left) return;
             Point p = e.Location;
             if (_btnClose.Contains(p)) { Close(); return; }
-            if (_btnMin.Contains(p)) { WindowState = FormWindowState.Minimized; return; }
+            if (_btnMin.Contains(p)) { HideToTray(); return; }
             int htab = HitTab(p);
             if (htab >= 0) { _pressedTab = htab; Invalidate(); return; }
             if (_headerDrag.Contains(p)) { ReleaseCapture(); SendMessage(Handle, 0xA1, new IntPtr(2), IntPtr.Zero); return; }
@@ -1279,63 +1304,239 @@ namespace LittleWhaleCursor
             if (pressedTab >= 0 && htab == pressedTab)
             {
                 string newMode = pressedTab == 0 ? "auto" : (pressedTab == 1 ? "whale" : "gpt");
-                _mode = newMode;
-                SaveMode();
-                string target = EffectivePack();
-                string msg;
-                if (target != _pack) SwitchPack(target);
-                _status = "";
-                if (_appliedPack != null)
-                {
-                    // 已启用状态下切换语言包：立即把系统光标换成新包
-                    if (ApplyCursors(target, out msg))
-                    {
-                        _appliedPack = IsAppliedPack();
-                        _statusGood = true;
-                        _status = _p.StatusApplied;
-                    }
-                    else { _statusGood = false; _status = _p.StatusApplyFail + msg; }
-                }
-                Invalidate();
+                SetMode(newMode);
                 return;
             }
             int pressed = _pressedBtn; _pressedBtn = -1;
             int hb = HitButton(e.Location);
             if (pressed >= 0 && hb == pressed)
             {
-                string msg;
-                if (pressed == 0)
-                {
-                    if (ApplyCursors(_pack, out msg))
-                    {
-                        _appliedPack = IsAppliedPack();
-                        _statusGood = true;
-                        _status = _appliedPack == _pack ? _p.StatusApplied : _p.StatusCheckFail;
-                    }
-                    else { _statusGood = false; _status = _p.StatusApplyFail + msg; }
-                }
-                else if (pressed == 1)
-                {
-                    if (RestoreCursors(out msg))
-                    {
-                        _appliedPack = IsAppliedPack();
-                        _statusGood = true;
-                        _status = _p.StatusRestored;
-                    }
-                    else { _statusGood = false; _status = msg; }
-                }
-                else if (pressed == 2)
-                {
-                    try { Process.Start("explorer.exe", "\"" + PackDir(_pack) + "\""); _statusGood = true; _status = _p.StatusFolderOk; }
-                    catch (Exception ex) { _statusGood = false; _status = _p.StatusFolderFail + ex.Message; }
-                }
+                if (pressed == 0) ApplyCurrentPack();
+                else if (pressed == 1) RestoreSystemCursors();
+                else if (pressed == 2) OpenPackFolder();
                 Invalidate();
             }
+        }
+
+        // ================================================================ 模式 / 应用动作（窗口与托盘共用）
+        private void SetMode(string newMode)
+        {
+            if (newMode != "auto" && newMode != "whale" && newMode != "gpt") return;
+            _mode = newMode;
+            SaveMode();
+            string target = EffectivePack();
+            string msg;
+            if (target != _pack) SwitchPack(target);
+            _status = "";
+            if (_appliedPack != null)
+            {
+                // 已启用状态下切换语言包：立即把系统光标换成新包
+                if (ApplyCursors(target, out msg))
+                {
+                    _appliedPack = IsAppliedPack();
+                    _statusGood = true;
+                    _status = _p.StatusApplied;
+                }
+                else { _statusGood = false; _status = _p.StatusApplyFail + msg; }
+            }
+            UpdateTrayVisuals();
+            if (Visible) Invalidate();
+        }
+
+        private void ApplyCurrentPack()
+        {
+            string msg;
+            if (ApplyCursors(_pack, out msg))
+            {
+                _appliedPack = IsAppliedPack();
+                _statusGood = true;
+                _status = _appliedPack == _pack ? _p.StatusApplied : _p.StatusCheckFail;
+            }
+            else { _statusGood = false; _status = _p.StatusApplyFail + msg; }
+            UpdateTrayVisuals();
+            if (Visible) Invalidate();
+        }
+
+        private void RestoreSystemCursors()
+        {
+            string msg;
+            if (RestoreCursors(out msg))
+            {
+                _appliedPack = IsAppliedPack();
+                _statusGood = true;
+                _status = _p.StatusRestored;
+            }
+            else { _statusGood = false; _status = msg; }
+            UpdateTrayVisuals();
+            if (Visible) Invalidate();
+        }
+
+        private void OpenPackFolder()
+        {
+            try { Process.Start("explorer.exe", "\"" + PackDir(_pack) + "\""); _statusGood = true; _status = _p.StatusFolderOk; }
+            catch (Exception ex) { _statusGood = false; _status = _p.StatusFolderFail + ex.Message; }
+            if (Visible) Invalidate();
+        }
+
+        // ================================================================ 系统托盘
+        private string PackLabel(string pk) { return pk == "gpt" ? "GPT" : "小鲸鱼"; }
+
+        private Icon PackIcon(string pk)
+        {
+            Icon ic = pk == "gpt" ? _icoGpt : _icoWhale;
+            return ic != null ? ic : _fallbackIcon;
+        }
+
+        private void BuildTray()
+        {
+            _trayMenu = new ContextMenuStrip();
+            _miShow = new ToolStripMenuItem("显示主窗口");
+            try { _miShow.Font = new Font(_trayMenu.Font, FontStyle.Bold); } catch { }
+            _miShow.Click += delegate { ShowFromTray(); };
+
+            _miAuto = new ToolStripMenuItem("自动跟随（中→小鲸鱼 / 英→GPT）");
+            _miAuto.Click += delegate { SetMode("auto"); };
+            _miWhale = new ToolStripMenuItem("锁定：中文·小鲸鱼");
+            _miWhale.Click += delegate { SetMode("whale"); };
+            _miGpt = new ToolStripMenuItem("锁定：EN·GPT");
+            _miGpt.Click += delegate { SetMode("gpt"); };
+
+            _miApply = new ToolStripMenuItem("一键应用当前光标");
+            _miApply.Click += delegate { ApplyCurrentPack(); if (!Visible) ShowBalloon("小鲸鱼 & GPT 光标", _status); };
+            _miRestore = new ToolStripMenuItem("恢复系统光标");
+            _miRestore.Click += delegate { RestoreSystemCursors(); if (!Visible) ShowBalloon("小鲸鱼 & GPT 光标", _status); };
+            _miFolder = new ToolStripMenuItem("打开光标文件夹");
+            _miFolder.Click += delegate { OpenPackFolder(); };
+            _miExit = new ToolStripMenuItem("退出");
+            _miExit.Click += delegate { ExitApplication(); };
+
+            _trayMenu.Items.Add(_miShow);
+            _trayMenu.Items.Add(new ToolStripSeparator());
+            _trayMenu.Items.Add(_miAuto);
+            _trayMenu.Items.Add(_miWhale);
+            _trayMenu.Items.Add(_miGpt);
+            _trayMenu.Items.Add(new ToolStripSeparator());
+            _trayMenu.Items.Add(_miApply);
+            _trayMenu.Items.Add(_miRestore);
+            _trayMenu.Items.Add(_miFolder);
+            _trayMenu.Items.Add(new ToolStripSeparator());
+            _trayMenu.Items.Add(_miExit);
+            _trayMenu.Opening += delegate { UpdateTrayMenu(); };
+
+            _tray = new NotifyIcon();
+            _tray.ContextMenuStrip = _trayMenu;
+            Icon ic = PackIcon(_pack);
+            _tray.Icon = ic != null ? ic : SystemIcons.Application;
+            _tray.Visible = true;
+            _tray.MouseClick += delegate(object s, MouseEventArgs me) { if (me.Button == MouseButtons.Left) ShowFromTray(); };
+            _tray.DoubleClick += delegate { ShowFromTray(); };
+            _tray.BalloonTipClicked += delegate { ShowFromTray(); };
+
+            UpdateTrayMenu();
+            UpdateTrayVisuals();
+        }
+
+        private void UpdateTrayMenu()
+        {
+            try
+            {
+                if (_miAuto == null) return;
+                _miAuto.Checked = _mode == "auto";
+                _miWhale.Checked = _mode == "whale";
+                _miGpt.Checked = _mode == "gpt";
+                _miApply.Text = "一键应用当前光标（" + PackLabel(_pack) + "）";
+            }
+            catch { }
+        }
+
+        private void UpdateTrayVisuals()
+        {
+            try
+            {
+                Icon ic = PackIcon(_pack);
+                if (ic != null) this.Icon = ic;
+                if (_tray != null)
+                {
+                    if (ic != null) _tray.Icon = ic;
+                    string mode = _mode == "auto" ? "自动跟随" : (_mode == "whale" ? "锁定·小鲸鱼" : "锁定·GPT");
+                    string state = _appliedPack == null ? "未启用" : (_appliedPack == _pack ? "已启用" : "系统为" + PackLabel(_appliedPack));
+                    string txt = (_pack == "gpt" ? "GPT光标" : "小鲸鱼光标") + " · " + mode + " · " + state;
+                    if (txt.Length > 60) txt = txt.Substring(0, 60);
+                    _tray.Text = txt;
+                }
+                if (_miApply != null) _miApply.Text = "一键应用当前光标（" + PackLabel(_pack) + "）";
+            }
+            catch { }
+        }
+
+        private void ShowBalloon(string title, string text)
+        {
+            try
+            {
+                if (_tray == null || !_tray.Visible || string.IsNullOrEmpty(text)) return;
+                if (text.Length > 250) text = text.Substring(0, 250);
+                _tray.ShowBalloonTip(2500, title, text, ToolTipIcon.Info);
+            }
+            catch { }
+        }
+
+        private void HideToTray()
+        {
+            if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+            Hide();
+            if (!_trayHintShown && _tray != null)
+            {
+                _trayHintShown = true;
+                ShowBalloon("小鲸鱼 & GPT 光标", "已最小化到系统托盘：切换中英文仍会自动更换光标。单击托盘图标恢复窗口，右键打开菜单。");
+            }
+        }
+
+        private void ShowFromTray()
+        {
+            try
+            {
+                if (!Visible) Show();
+                if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+                Activate();
+                BringToFront();
+            }
+            catch { }
+        }
+
+        private void ExitApplication()
+        {
+            _reallyExit = true;
+            try { if (_tray != null) _tray.Visible = false; } catch { }
+            _timer.Stop();
+            Close();
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            if (WindowState == FormWindowState.Minimized && !_reallyExit)
+            {
+                WindowState = FormWindowState.Normal;
+                HideToTray();
+            }
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (!_reallyExit && e.CloseReason == CloseReason.UserClosing)
+            {
+                e.Cancel = true;
+                HideToTray();
+                return;
+            }
+            base.OnFormClosing(e);
         }
 
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             _timer.Stop();
+            try { if (_tray != null) { _tray.Visible = false; _tray.Dispose(); _tray = null; } } catch { }
+            try { if (_trayMenu != null) { _trayMenu.Dispose(); _trayMenu = null; } } catch { }
             base.OnFormClosed(e);
         }
     }

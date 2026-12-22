@@ -134,4 +134,6 @@
 /resource:"out\ui\gpt\u_13_00.png",ui.gpt.13.00
 /resource:"out\ui\gpt\u_14_00.png",ui.gpt.14.00
 /resource:"out\ui\gpt\u_15_00.png",ui.gpt.15.00
+/resource:"out\icon_whale.ico",icon.whale
+/resource:"out\icon_gpt.ico",icon.gpt
 "..\app\LittleWhaleCursor.cs"
