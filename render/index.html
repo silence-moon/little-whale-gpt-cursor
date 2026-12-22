@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>whale render harness</title>
+<style>
+  html,body{margin:0;background:#2a3550}
+  #root{position:relative;width:560px;height:560px}
+</style></head>
+<body>
+<div id="root"></div>
+<script type="module">
+import * as kit from '/pet/kit/body.js';
+
+const log = async (m) => { console.log(m); try { await fetch('/log', { method: 'POST', body: String(m) }); } catch (e) {} };
+const save = async (name, dataUrl) => {
+  const r = await fetch('/save', { method: 'POST', body: JSON.stringify({ name, png: dataUrl }) });
+  if (!r.ok) throw new Error('save failed ' + name);
+};
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+try {
+  const root = document.getElementById('root');
+  const mod = await import('/pet/whale/figure.js');
+  const bounds = { W: 560, H: 560, floorY: 560, S: 2 };
+  const host = { root, bounds: () => bounds, emit: () => {}, sound: () => {} };
+  const base = new URL('/pet/whale/', location.href);
+  await log('creating body...');
+  const body = await mod.createWhaleBody(base, { kit, host, scheme: 'deepseek', start: { x: 280, facing: 1 } });
+  await log('body ready, words=' + JSON.stringify(body.words));
+  const cv = () => root.querySelector('canvas');
+  let frame = 0;
+  const step = (n = 1, dt = 1 / 60) => { for (let i = 0; i < n; i++) { body.step(dt, true); frame++; } };
+  const shot = async (name) => {
+    const c = cv();
+    if (!c || !c.width) throw new Error('no canvas');
+    await save(name, c.toDataURL('image/png'));
+  };
+
+  body.place(280, 1);
+  step(40);
+  await log('canvas ' + cv().width + 'x' + cv().height);
+
+  // 1. expressions
+  const exprs = ['neutral', 'happy', 'wink', 'love', 'shy', 'surprised', 'angry', 'sad', 'sleepy', 'thinking', 'smug', 'pout', 'worried', 'determined', 'flustered', 'scared', 'excited', 'cry', 'confused'];
+  for (const e of exprs) {
+    body.do('neutral'); step(12);
+    body.place(280, 1);
+    body.do(e); step(e === 'cry' ? 26 : 20);
+    await shot('expr_' + e + '.png');
+    await log('expr ' + e);
+  }
+  // 2. special modes / motions as frame sequences
+  const seq = async (name, word, { frames = 12, stepEach = 6, pre = 10, dt = 1 / 60, settle = false } = {}) => {
+    body.do('neutral'); step(12); body.place(280, 1); step(pre);
+    if (word) { body.do(word); if (settle) step(10); }
+    for (let i = 0; i < frames; i++) {
+      await shot(`seq_${name}_${String(i).padStart(2, '0')}.png`);
+      step(stepEach, dt);
+    }
+    await log('seq ' + name);
+  };
+  await seq('sleep', 'sleep', { frames: 6, stepEach: 14, pre: 40 });
+  await seq('dizzy', 'dizzy', { frames: 12, stepEach: 5, pre: 20 });
+  await seq('wave', 'wave', { frames: 14, stepEach: 6, pre: 6 });
+  await seq('dance', 'dance', { frames: 16, stepEach: 12, pre: 6 });
+  await seq('spin', 'spin', { frames: 12, stepEach: 4, pre: 6 });
+  await seq('jump', 'jump', { frames: 12, stepEach: 5, pre: 6 });
+  await seq('flap', 'flap', { frames: 12, stepEach: 5, pre: 6 });
+  await seq('bow', 'bow', { frames: 10, stepEach: 8, pre: 6 });
+  await seq('nod', 'nod', { frames: 10, stepEach: 5, pre: 6 });
+  await seq('shiver', 'shiver', { frames: 10, stepEach: 6, pre: 6 });
+  await seq('run', 'run', { frames: 12, stepEach: 6, pre: 6 });
+  await seq('walk', 'walk', { frames: 12, stepEach: 6, pre: 6 });
+
+  await log('ALL DONE');
+  await fetch('/done', { method: 'POST', body: 'ok' });
+} catch (e) {
+  await log('ERROR ' + (e && e.stack || e));
+  await fetch('/done', { method: 'POST', body: 'error' });
+}
+</script>
+</body></html>

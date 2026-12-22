@@ -1,0 +1,28 @@
+# 编译产物（可由源码重新生成，仅保留 out/pack、out/ui、icon.ico、manifest_full.json）
+build/out/*.exe
+
+# 进程与临时文件
+build/*.pid
+build/app.pid
+render/*.pid
+render/*.log
+render/*.err.log
+
+# 调试截图与探测位图
+build/win_*.png
+build/cursor_*.png
+build/shot1*.png
+build/headtest*.png
+build/sheet_*.png
+render/headtest*.png
+render/contact_expr.png
+render/contact_seq.png
+headtest.py
+
+# 渲染中间产物与无头浏览器配置
+render/out/
+render/prof2/
+
+# Python
+__pycache__/
+*.pyc
