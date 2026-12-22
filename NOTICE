@@ -1,0 +1,23 @@
+Cursor Skins (小鲸鱼 & GPT 光标)
+Copyright 2026 silence-moon
+
+This repository contains code and assets from different sources.
+
+1. Source code, build scripts, and documentation
+   The source code (including app/LittleWhaleCursor.cs, build/*.py, build/*.ps1,
+   build/build.rsp, render/*.cjs, render/*.html, and the text of README.md)
+   is licensed under the Apache License, Version 2.0. See the LICENSE file.
+
+2. Character imagery and derivative art assets
+   Character imagery and derivative art assets under build/design/, build/out/pack/,
+   build/out/ui/, docs/ preview images, and icon_*.ico files are derived from
+   Coopanion built-in character models and are provided for personal and internal
+   use only. These assets are NOT covered by the Apache License, Version 2.0,
+   unless separate authorization is obtained from the original rights holder.
+   Before redistributing these assets or using them commercially, obtain
+   permission from the relevant rights holder or replace them with your own assets.
+
+3. Trademarks
+   GPT and OpenAI are trademarks of OpenAI. Coopanion and its character names or
+   likenesses belong to their respective rights holders. This project is not
+   affiliated with, sponsored by, or endorsed by OpenAI or Coopanion.
