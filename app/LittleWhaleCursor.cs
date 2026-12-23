@@ -326,7 +326,7 @@ namespace LittleWhaleCursor
         private NotifyIcon _tray;
         private ContextMenuStrip _trayMenu;
         private ToolStripMenuItem _miShow, _miAuto, _miWhale, _miGpt, _miApply, _miRestore, _miFolder, _miAutoStart, _miExit;
-        private ToolStripMenuItem _miScreenshot, _miScreenshotKey, _miScreenshotNow, _miScreenshotFolder;
+        private ToolStripMenuItem _miScreenshot, _miScreenshotKey, _miScreenshotNow, _miScreenshotFull, _miScreenshotFolder;
         private Icon _icoWhale, _icoGpt, _fallbackIcon;
         private bool _reallyExit;
         private bool _trayHintShown;
@@ -337,6 +337,8 @@ namespace LittleWhaleCursor
         private bool _screenshotHotkeyRegistered;
         private string _screenshotHotkey = "Ctrl+Alt+S";
         private const int ScreenshotHotkeyId = 0x9001;
+        private ScreenshotOverlayForm _annotOverlay;
+        private bool _overlayWasVisible;
 
         private string DataDir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CursorSkins"); } }
         private string PackDir(string pack) { return Path.Combine(Path.Combine(DataDir, "pack"), pack); }
@@ -734,7 +736,7 @@ namespace LittleWhaleCursor
             SaveScreenshotSettings();
             UpdateScreenshotHotkey();
             UpdateTrayMenu();
-            ShowBalloon("小鲸鱼 & GPT 光标", enabled ? "截图能力已开启：按 " + _screenshotHotkey + " 即可截图。" : "截图能力已关闭。");
+            ShowBalloon("小鲸鱼 & GPT 光标", enabled ? "截图能力已开启：按 " + _screenshotHotkey + " 框选区域并标注，双击或 Enter 可全屏。" : "截图能力已关闭。");
             if (Visible) Invalidate();
         }
 
@@ -800,6 +802,74 @@ namespace LittleWhaleCursor
             finally
             {
                 if (wasVisible && !Visible) Show();
+            }
+            if (Visible) Invalidate();
+        }
+
+        // 选区 + 轻量标注：先冻结全屏画面，再在覆盖层里框选、标注、复制/保存
+        private void BeginAnnotatedScreenshot()
+        {
+            if (_annotOverlay != null && !_annotOverlay.IsDisposed)
+            {
+                try { _annotOverlay.Activate(); } catch { }
+                return;
+            }
+            bool wasVisible = Visible;
+            Rectangle bounds = VirtualScreenBounds();
+            Bitmap screen = null;
+            try
+            {
+                if (wasVisible) Hide();
+                Application.DoEvents();
+                System.Threading.Thread.Sleep(120);
+                screen = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format32bppArgb);
+                using (Graphics g = Graphics.FromImage(screen))
+                {
+                    g.CopyFromScreen(bounds.X, bounds.Y, 0, 0, screen.Size, CopyPixelOperation.SourceCopy);
+                }
+
+                ScreenshotOverlayForm overlay = new ScreenshotOverlayForm(screen, bounds, ScreenshotDir, _p.Accent, _p.AccentDeep, OnAnnotOverlayDone);
+                screen = null; // 所有权移交给覆盖层，由其关闭时释放
+                _overlayWasVisible = wasVisible;
+                _annotOverlay = overlay;
+                overlay.FormClosed += delegate
+                {
+                    if (ReferenceEquals(_annotOverlay, overlay)) _annotOverlay = null;
+                    if (!_reallyExit && _overlayWasVisible && !IsDisposed && !Visible)
+                    {
+                        _allowShow = true;
+                        try { Show(); } catch { }
+                    }
+                };
+                overlay.Show();
+                try { overlay.Activate(); } catch { }
+            }
+            catch (Exception ex)
+            {
+                if (screen != null) { try { screen.Dispose(); } catch { } }
+                if (wasVisible && !Visible) { try { Show(); } catch { } }
+                _statusGood = false;
+                _status = "截图失败：" + ex.Message;
+                try { System.IO.File.WriteAllText(Path.Combine(DataDir, "screenshot-error.txt"), ex.ToString(), new UTF8Encoding(false)); } catch { }
+                ShowBalloon("小鲸鱼 & GPT 光标", _status);
+                if (Visible) Invalidate();
+            }
+        }
+
+        private void OnAnnotOverlayDone(ScreenshotResult res)
+        {
+            if (res == null || res.Canceled) return;
+            if (res.Saved)
+            {
+                _statusGood = true;
+                _status = "截图已保存：" + res.Path;
+                ShowBalloon("小鲸鱼 & GPT 光标", res.Message + "：" + res.Path);
+            }
+            else if (res.Copied)
+            {
+                _statusGood = true;
+                _status = "截图已复制到剪贴板（带标注）";
+                ShowBalloon("小鲸鱼 & GPT 光标", "截图已复制到剪贴板，可直接 Ctrl+V 粘贴。");
             }
             if (Visible) Invalidate();
         }
@@ -1823,8 +1893,10 @@ namespace LittleWhaleCursor
             _miScreenshot.Click += delegate { SetScreenshotEnabled(!_screenshotEnabled); };
             _miScreenshotKey = new ToolStripMenuItem("快捷键：Ctrl+Alt+S");
             _miScreenshotKey.Click += delegate { EditScreenshotHotkey(); };
-            _miScreenshotNow = new ToolStripMenuItem("立即截图");
-            _miScreenshotNow.Click += delegate { CaptureScreenshot(); };
+            _miScreenshotNow = new ToolStripMenuItem("立即截图（选区 + 标注）");
+            _miScreenshotNow.Click += delegate { BeginAnnotatedScreenshot(); };
+            _miScreenshotFull = new ToolStripMenuItem("全屏截图（直接保存）");
+            _miScreenshotFull.Click += delegate { CaptureScreenshot(); };
             _miScreenshotFolder = new ToolStripMenuItem("打开截图文件夹");
             _miScreenshotFolder.Click += delegate { OpenScreenshotFolder(); };
             _miExit = new ToolStripMenuItem("退出");
@@ -1844,6 +1916,7 @@ namespace LittleWhaleCursor
             _trayMenu.Items.Add(_miScreenshot);
             _trayMenu.Items.Add(_miScreenshotKey);
             _trayMenu.Items.Add(_miScreenshotNow);
+            _trayMenu.Items.Add(_miScreenshotFull);
             _trayMenu.Items.Add(_miScreenshotFolder);
             _trayMenu.Items.Add(new ToolStripSeparator());
             _trayMenu.Items.Add(_miExit);
@@ -1965,7 +2038,7 @@ namespace LittleWhaleCursor
         {
             if (m.Msg == WM_HOTKEY && m.WParam.ToInt32() == ScreenshotHotkeyId)
             {
-                CaptureScreenshot();
+                BeginAnnotatedScreenshot();
             }
             base.WndProc(ref m);
         }
@@ -1995,6 +2068,8 @@ namespace LittleWhaleCursor
         {
             _timer.Stop();
             UnregisterScreenshotHotkey();
+            try { if (_annotOverlay != null && !_annotOverlay.IsDisposed) _annotOverlay.Close(); } catch { }
+            _annotOverlay = null;
             try { if (_tray != null) { _tray.Visible = false; _tray.Dispose(); _tray = null; } } catch { }
             try { if (_trayMenu != null) { _trayMenu.Dispose(); _trayMenu = null; } } catch { }
             base.OnFormClosed(e);
@@ -2139,6 +2214,1697 @@ namespace LittleWhaleCursor
                 case Keys.CapsLock: return "CapsLock";
                 default: return key.ToString();
             }
+        }
+    }
+
+    // ================================================================ 截图选区与轻量标注覆盖层
+    // 设计原则：冻结屏幕 → 拖拽选区（或双击/Enter 全屏）→ 就地轻量标注 → 复制/保存。
+    // 不引入 OCR、长截图、录屏、上传、贴图等重能力，全部使用 GDI+ 自绘，无外部依赖。
+    internal enum AnnotKind { Arrow = 0, Rect = 1, Ellipse = 2, Line = 3, Pen = 4, Text = 5, Number = 6, Mosaic = 7, Eraser = 8 }
+
+    internal class AnnotShape
+    {
+        public AnnotKind Kind;
+        public Color Color;
+        public float Width;          // 线宽（px）；文字工具为字号（px）
+        public PointF Start;
+        public PointF End;
+        public List<PointF> Points;  // 仅画笔使用
+        public string Text;          // 仅文字使用
+        public int Number;           // 仅序号使用
+
+        public RectangleF GetRect()
+        {
+            float x = Math.Min(Start.X, End.X);
+            float y = Math.Min(Start.Y, End.Y);
+            float w = Math.Abs(End.X - Start.X);
+            float h = Math.Abs(End.Y - Start.Y);
+            return new RectangleF(x, y, w, h);
+        }
+
+        public AnnotShape Clone()
+        {
+            AnnotShape c = new AnnotShape();
+            c.Kind = Kind; c.Color = Color; c.Width = Width;
+            c.Start = Start; c.End = End; c.Text = Text; c.Number = Number;
+            if (Points != null) c.Points = new List<PointF>(Points);
+            return c;
+        }
+    }
+
+    internal class ScreenshotResult
+    {
+        public bool Canceled;
+        public bool Copied;
+        public bool Saved;
+        public string Path = "";
+        public string Message = "";
+    }
+
+    internal class ScreenshotOverlayForm : Form
+    {
+        [DllImport("user32.dll")]
+        private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+        private const int BarH = 44;
+        private const int ToolCount = 9;
+        private const int ColorCount = 6;
+        private const int WidthCount = 3;
+        private const int BarPad = 8, BarTool = 34, BarGap = 2, BarColorW = 24, BarWidthW = 30, BarActionW = 50, BarCancelW = 32;
+
+        private const int HitNone = 0;
+        private const int HitToolBase = 1;     // 1..9  工具
+        private const int HitColorBase = 20;   // 20..25 颜色
+        private const int HitWidthBase = 40;   // 40..42 线宽/字号
+        private const int HitUndo = 60, HitRedo = 61, HitCopy = 62, HitSave = 63, HitCancel = 64;
+
+        private static readonly Color[] Palette = new Color[] {
+            Color.FromArgb(255, 77, 79), Color.FromArgb(255, 217, 61), Color.FromArgb(77, 159, 255),
+            Color.FromArgb(50, 213, 131), Color.White, Color.FromArgb(24, 27, 33)
+        };
+        private static readonly float[] StrokeWidths = new float[] { 2f, 4f, 7f };
+        private static readonly float[] TextSizes = new float[] { 16f, 22f, 30f };
+
+        private readonly Bitmap _screen;
+        private readonly Rectangle _bounds;
+        private readonly string _screenshotDir;
+        private readonly Color _accent;
+        private readonly Color _accentDeep;
+        private readonly Action<ScreenshotResult> _onDone;
+
+        private Rectangle _sel;
+        private bool _hasSel;
+        private bool _draggingSel;
+        private Point _selStart;
+
+        private AnnotKind _tool = AnnotKind.Arrow;
+        private int _colorIdx = 0;
+        private int _widthLevel = 1;
+        private List<AnnotShape> _shapes = new List<AnnotShape>();
+        private readonly List<List<AnnotShape>> _undoStack = new List<List<AnnotShape>>();
+        private readonly List<List<AnnotShape>> _redoStack = new List<List<AnnotShape>>();
+        private AnnotShape _draft;
+        private bool _drawing;
+        private bool _erasing;
+        private bool _erasePushed;
+
+        private Point _lastMouse;
+        private bool _hasMouse;
+
+        private int _barHover = HitNone;
+        private int _barPressed = HitNone;
+
+        private Rectangle _barRect;
+        private readonly Rectangle[] _toolRects = new Rectangle[ToolCount];
+        private readonly Rectangle[] _colorRects = new Rectangle[ColorCount];
+        private readonly Rectangle[] _widthRects = new Rectangle[WidthCount];
+        private Rectangle _btnUndo, _btnRedo, _btnCopy, _btnSave, _btnCancel;
+
+        private Rectangle _hintRect, _hintFullRect;
+        private const string HintText = "拖拽框选截图区域    ·    双击或 Enter 全屏    ·    Esc 取消";
+
+        private TextBox _textBox;
+        private AnnotShape _editNumber;   // 非空：正在为该序号输入附带文字
+        private Point _textAnchor;
+        private Color _textColor;
+        private float _textSizePx;
+        private int _editBoxH;
+
+        private string _toast;
+        private Timer _toastTimer;
+        private bool _closingDone;
+
+        public ScreenshotOverlayForm(Bitmap screen, Rectangle bounds, string screenshotDir, Color accent, Color accentDeep, Action<ScreenshotResult> onDone)
+        {
+            SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.Opaque, true);
+            _screen = screen;
+            _bounds = bounds;
+            _screenshotDir = screenshotDir;
+            _accent = accent;
+            _accentDeep = accentDeep;
+            _onDone = onDone;
+
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.Manual;
+            ShowInTaskbar = false;
+            TopMost = true;
+            AutoScaleMode = AutoScaleMode.None;
+            KeyPreview = true;
+            DoubleBuffered = true;
+            BackColor = Color.Black;
+            Bounds = bounds;
+            Cursor = Cursors.Cross;
+
+            _toastTimer = new Timer();
+            _toastTimer.Interval = 1600;
+            _toastTimer.Tick += delegate { _toastTimer.Stop(); _toast = null; Invalidate(); };
+        }
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            LayoutHint();
+            try { SetForegroundWindow(Handle); Activate(); Focus(); } catch { }
+            Invalidate();
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            try { if (_toastTimer != null) { _toastTimer.Stop(); _toastTimer.Dispose(); _toastTimer = null; } } catch { }
+            try { if (_textBox != null) { _textBox.Dispose(); _textBox = null; } } catch { }
+            try { if (_screen != null) _screen.Dispose(); } catch { }
+            base.OnFormClosed(e);
+        }
+
+        // ---------------------------------------------------------------- 布局
+        private void LayoutHint()
+        {
+            using (Font f = new Font("Microsoft YaHei UI", 13f, FontStyle.Regular, GraphicsUnit.Pixel))
+            {
+                Size sz = TextRenderer.MeasureText(HintText, f);
+                int h = 36;
+                int btnW = 48;
+                int totalW = 14 + sz.Width + 10 + btnW + 8;
+                Rectangle pb = Screen.PrimaryScreen.Bounds;
+                int cx = pb.X - _bounds.X + pb.Width / 2;
+                int cy = pb.Y - _bounds.Y + 18;
+                int x = cx - totalW / 2;
+                if (x < 8) x = 8;
+                if (x + totalW > ClientSize.Width - 8) x = Math.Max(8, ClientSize.Width - totalW - 8);
+                _hintRect = new Rectangle(x, cy, totalW, h);
+                _hintFullRect = new Rectangle(x + totalW - 8 - btnW, cy + 4, btnW, h - 8);
+            }
+        }
+
+        private static int BarContentWidth()
+        {
+            int w = BarTool * ToolCount + BarGap * (ToolCount - 1);
+            w += 7 + 1 + 7;
+            w += BarColorW * ColorCount;
+            w += 7 + 1 + 8;
+            w += BarWidthW * WidthCount;
+            w += 7 + 1 + 8;
+            w += BarTool + BarGap + BarTool;
+            w += 8;
+            w += BarActionW + 4 + BarActionW + 4 + BarCancelW;
+            return w + BarPad * 2;
+        }
+
+        private void LayoutToolbar()
+        {
+            int totalW = BarContentWidth();
+            int W = ClientSize.Width, H = ClientSize.Height;
+            int bx = _sel.X + (_sel.Width - totalW) / 2;
+            if (bx < 8) bx = 8;
+            if (bx + totalW > W - 8) bx = Math.Max(8, W - 8 - totalW);
+            int by = _sel.Bottom + 12;
+            if (by + BarH > H - 8)
+            {
+                int above = _sel.Y - 12 - BarH;
+                if (above >= 8) by = above;
+                else
+                {
+                    by = _sel.Bottom - BarH - 16;
+                    if (by + BarH > H - 8) by = H - BarH - 12;
+                    if (by < 8) by = 8;
+                }
+            }
+            _barRect = new Rectangle(bx, by, totalW, BarH);
+            int cy = by + (BarH - BarTool) / 2;
+            int cx = bx + BarPad;
+            for (int i = 0; i < ToolCount; i++) { _toolRects[i] = new Rectangle(cx, cy, BarTool, BarTool); cx += BarTool + BarGap; }
+            cx += 7 + 1 + 7;
+            for (int i = 0; i < ColorCount; i++) { _colorRects[i] = new Rectangle(cx, by + (BarH - 30) / 2, BarColorW, 30); cx += BarColorW; }
+            cx += 7 + 1 + 8;
+            for (int i = 0; i < WidthCount; i++) { _widthRects[i] = new Rectangle(cx, cy, BarWidthW, BarTool); cx += BarWidthW; }
+            cx += 7 + 1 + 8;
+            _btnUndo = new Rectangle(cx, cy, BarTool, BarTool); cx += BarTool + BarGap;
+            _btnRedo = new Rectangle(cx, cy, BarTool, BarTool); cx += BarTool + BarGap;
+            cx += 8;
+            _btnCopy = new Rectangle(cx, cy, BarActionW, BarTool); cx += BarActionW + 4;
+            _btnSave = new Rectangle(cx, cy, BarActionW, BarTool); cx += BarActionW + 4;
+            _btnCancel = new Rectangle(cx, cy, BarCancelW, BarTool);
+        }
+
+        // ---------------------------------------------------------------- 绘制：覆盖层
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            // 完全自绘，避免背景擦除造成闪烁
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            int W = ClientSize.Width, H = ClientSize.Height;
+            if (_screen != null) g.DrawImageUnscaled(_screen, 0, 0);
+
+            using (SolidBrush veil = new SolidBrush(Color.FromArgb(112, 0, 0, 0)))
+                g.FillRectangle(veil, 0, 0, W, H);
+
+            if (!_hasSel && !_draggingSel && _hasMouse)
+            {
+                using (Pen guide = new Pen(Color.FromArgb(120, _accent.R, _accent.G, _accent.B), 1f))
+                {
+                    g.DrawLine(guide, _lastMouse.X, 0, _lastMouse.X, H);
+                    g.DrawLine(guide, 0, _lastMouse.Y, W, _lastMouse.Y);
+                }
+            }
+
+            if (_sel.Width > 0 && _sel.Height > 0)
+            {
+                g.InterpolationMode = InterpolationMode.NearestNeighbor;
+                g.DrawImage(_screen, _sel, _sel, GraphicsUnit.Pixel);
+                g.InterpolationMode = InterpolationMode.Default;
+
+                // 标注绘制在选区内（裁剪）
+                GraphicsState st = g.Save();
+                g.SetClip(_sel, CombineMode.Intersect);
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                foreach (AnnotShape s in _shapes) DrawShape(g, s);
+                if (_draft != null) DrawShape(g, _draft);
+                g.Restore(st);
+
+                using (Pen border = new Pen(_accent, 1.6f))
+                    g.DrawRectangle(border, _sel.X, _sel.Y, _sel.Width, _sel.Height);
+                if (_hasSel) DrawCornerHandles(g, _sel);
+
+                if (_draggingSel)
+                {
+                    DrawSizeBadge(g, _sel.Width + " × " + _sel.Height, _hasMouse ? _lastMouse : new Point(_sel.Right, _sel.Bottom), W, H);
+                }
+            }
+
+            if (!_hasSel) PaintSelectHint(g);
+            else PaintToolbar(g);
+            PaintToast(g, W, H);
+        }
+
+        private void DrawCornerHandles(Graphics g, Rectangle sel)
+        {
+            int s = 7;
+            Rectangle[] pts = new Rectangle[] {
+                new Rectangle(sel.X - s / 2, sel.Y - s / 2, s, s),
+                new Rectangle(sel.Right - s / 2, sel.Y - s / 2, s, s),
+                new Rectangle(sel.X - s / 2, sel.Bottom - s / 2, s, s),
+                new Rectangle(sel.Right - s / 2, sel.Bottom - s / 2, s, s)
+            };
+            using (SolidBrush b = new SolidBrush(Color.White))
+            using (Pen p = new Pen(_accent, 1.4f))
+            {
+                foreach (Rectangle pr in pts)
+                {
+                    g.FillRectangle(b, pr);
+                    g.DrawRectangle(p, pr.X, pr.Y, pr.Width - 1, pr.Height - 1);
+                }
+            }
+        }
+
+        private void DrawSizeBadge(Graphics g, string text, Point anchor, int W, int H)
+        {
+            using (Font f = new Font("Microsoft YaHei UI", 12f, FontStyle.Regular, GraphicsUnit.Pixel))
+            {
+                Size sz = TextRenderer.MeasureText(text, f);
+                int w = sz.Width + 16, h = 24;
+                int x = anchor.X + 16, y = anchor.Y + 18;
+                if (x + w > W - 6) x = anchor.X - 16 - w;
+                if (y + h > H - 6) y = anchor.Y - 18 - h;
+                if (x < 4) x = 4;
+                if (y < 4) y = 4;
+                FillRounded(g, new RectangleF(x, y, w, h), 6, Color.FromArgb(225, 16, 18, 24), Color.FromArgb(70, 255, 255, 255));
+                TextRenderer.DrawText(g, text, f, new Rectangle(x, y, w, h), Color.FromArgb(240, 242, 248), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            }
+        }
+
+        private void PaintSelectHint(Graphics g)
+        {
+            if (_hintRect.Width <= 0) LayoutHint();
+            bool hoverFull = _hasMouse && _hintFullRect.Contains(_lastMouse);
+            FillRounded(g, _hintRect, 12, Color.FromArgb(236, 18, 20, 28), Color.FromArgb(70, 255, 255, 255));
+            using (Font f = new Font("Microsoft YaHei UI", 13f, FontStyle.Regular, GraphicsUnit.Pixel))
+            {
+                Size sz = TextRenderer.MeasureText(HintText, f);
+                Rectangle textRect = new Rectangle(_hintRect.X + 14, _hintRect.Y, sz.Width + 4, _hintRect.Height);
+                TextRenderer.DrawText(g, HintText, f, textRect, Color.FromArgb(235, 238, 245), TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+                Color fb = hoverFull ? _accentDeep : Color.FromArgb(54, 58, 74);
+                FillRounded(g, _hintFullRect, 8, fb, Color.FromArgb(90, 255, 255, 255));
+                TextRenderer.DrawText(g, "全屏", f, _hintFullRect, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            }
+        }
+
+        // ---------------------------------------------------------------- 绘制：工具栏
+        private void PaintToolbar(Graphics g)
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            FillRounded(g, new RectangleF(_barRect.X + 1, _barRect.Y + 3, _barRect.Width, _barRect.Height), 12, Color.FromArgb(70, 0, 0, 0), Color.FromArgb(0, 0, 0, 0));
+            FillRounded(g, _barRect, 12, Color.FromArgb(250, 22, 24, 32), Color.FromArgb(64, 255, 255, 255));
+
+            using (Pen sep = new Pen(Color.FromArgb(56, 255, 255, 255), 1f))
+            {
+                int sep1 = _toolRects[ToolCount - 1].Right + BarGap + 7;
+                int sep2 = _colorRects[ColorCount - 1].Right + 7;
+                int sep3 = _widthRects[WidthCount - 1].Right + 7;
+                g.DrawLine(sep, sep1, _barRect.Y + 11, sep1, _barRect.Bottom - 11);
+                g.DrawLine(sep, sep2, _barRect.Y + 11, sep2, _barRect.Bottom - 11);
+                g.DrawLine(sep, sep3, _barRect.Y + 11, sep3, _barRect.Bottom - 11);
+            }
+
+            using (Font f = new Font("Microsoft YaHei UI", 12.5f, FontStyle.Bold, GraphicsUnit.Pixel))
+            {
+                // 工具按钮
+                for (int i = 0; i < ToolCount; i++)
+                {
+                    Rectangle r = _toolRects[i];
+                    bool selected = (int)_tool == i;
+                    int hit = HitToolBase + i;
+                    bool hover = _barHover == hit;
+                    bool pressed = _barPressed == hit;
+                    if (selected)
+                        FillRounded(g, r, 8, Color.FromArgb(58, _accent.R, _accent.G, _accent.B), _accent);
+                    else if (hover || pressed)
+                        FillRounded(g, r, 8, Color.FromArgb(pressed ? 46 : 28, 255, 255, 255), Color.FromArgb(0, 0, 0, 0));
+                    Color iconCol = (selected || hover) ? Color.White : Color.FromArgb(196, 202, 218);
+                    DrawToolIcon(g, i, r, iconCol);
+                }
+
+                // 颜色
+                for (int i = 0; i < ColorCount; i++)
+                {
+                    Rectangle cr = _colorRects[i];
+                    float ccx = cr.X + cr.Width / 2f, ccy = cr.Y + cr.Height / 2f;
+                    float rad = 9f;
+                    if (i == _colorIdx)
+                    {
+                        using (Pen ring = new Pen(Color.White, 2f))
+                            g.DrawEllipse(ring, ccx - rad - 2.6f, ccy - rad - 2.6f, (rad + 2.6f) * 2, (rad + 2.6f) * 2);
+                    }
+                    else if (_barHover == HitColorBase + i)
+                    {
+                        using (Pen ring = new Pen(Color.FromArgb(150, 255, 255, 255), 1.5f))
+                            g.DrawEllipse(ring, ccx - rad - 1.8f, ccy - rad - 1.8f, (rad + 1.8f) * 2, (rad + 1.8f) * 2);
+                    }
+                    using (SolidBrush b = new SolidBrush(Palette[i]))
+                        g.FillEllipse(b, ccx - rad, ccy - rad, rad * 2, rad * 2);
+                    if (Luminance(Palette[i]) < 45)
+                    {
+                        using (Pen edge = new Pen(Color.FromArgb(150, 255, 255, 255), 1f))
+                            g.DrawEllipse(edge, ccx - rad, ccy - rad, rad * 2, rad * 2);
+                    }
+                }
+
+                // 线宽 / 字号
+                for (int i = 0; i < WidthCount; i++)
+                {
+                    Rectangle wr = _widthRects[i];
+                    bool selected = i == _widthLevel;
+                    bool hover = _barHover == HitWidthBase + i;
+                    if (selected)
+                        FillRounded(g, wr, 8, Color.FromArgb(58, _accent.R, _accent.G, _accent.B), _accent);
+                    else if (hover)
+                        FillRounded(g, wr, 8, Color.FromArgb(28, 255, 255, 255), Color.FromArgb(0, 0, 0, 0));
+                    Color lc = selected ? Color.White : Color.FromArgb(196, 202, 218);
+                    using (Pen lp = new Pen(lc, StrokeWidths[i]))
+                    {
+                        lp.StartCap = LineCap.Round; lp.EndCap = LineCap.Round;
+                        float half = 7f + i * 3f;
+                        g.DrawLine(lp, wr.X + wr.Width / 2f - half, wr.Y + wr.Height / 2f, wr.X + wr.Width / 2f + half, wr.Y + wr.Height / 2f);
+                    }
+                }
+
+                // 撤销 / 重做
+                bool canUndo = _undoStack.Count > 0;
+                bool canRedo = _redoStack.Count > 0;
+                if (canUndo && (_barHover == HitUndo || _barPressed == HitUndo))
+                    FillRounded(g, _btnUndo, 8, Color.FromArgb(_barPressed == HitUndo ? 46 : 28, 255, 255, 255), Color.FromArgb(0, 0, 0, 0));
+                if (canRedo && (_barHover == HitRedo || _barPressed == HitRedo))
+                    FillRounded(g, _btnRedo, 8, Color.FromArgb(_barPressed == HitRedo ? 46 : 28, 255, 255, 255), Color.FromArgb(0, 0, 0, 0));
+                DrawUndoRedoIcon(g, _btnUndo, canUndo ? (_barHover == HitUndo ? Color.White : Color.FromArgb(204, 210, 224)) : Color.FromArgb(86, 92, 106), false);
+                DrawUndoRedoIcon(g, _btnRedo, canRedo ? (_barHover == HitRedo ? Color.White : Color.FromArgb(204, 210, 224)) : Color.FromArgb(86, 92, 106), true);
+
+                // 复制（主按钮）
+                bool copyHover = _barHover == HitCopy, copyPressed = _barPressed == HitCopy;
+                Color copyFill = copyPressed ? _accentDeep : (copyHover ? Blend(_accentDeep, _accent, 0.45f) : _accentDeep);
+                FillRounded(g, _btnCopy, 8, copyFill, Color.FromArgb(70, 255, 255, 255));
+                TextRenderer.DrawText(g, "复制", f, _btnCopy, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+
+                // 保存
+                bool saveHover = _barHover == HitSave, savePressed = _barPressed == HitSave;
+                if (saveHover || savePressed)
+                    FillRounded(g, _btnSave, 8, Color.FromArgb(savePressed ? 54 : 30, 255, 255, 255), Color.FromArgb(0, 0, 0, 0));
+                using (GraphicsPath sp = RoundRect(_btnSave, 8))
+                using (Pen sb = new Pen(Color.FromArgb(64, 255, 255, 255), 1f))
+                    g.DrawPath(sb, sp);
+                TextRenderer.DrawText(g, "保存", f, _btnSave, Color.FromArgb(238, 241, 248), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+
+                // 取消
+                bool cancelHover = _barHover == HitCancel, cancelPressed = _barPressed == HitCancel;
+                if (cancelHover || cancelPressed)
+                    FillRounded(g, _btnCancel, 8, Color.FromArgb(cancelPressed ? 46 : 28, 255, 255, 255), Color.FromArgb(0, 0, 0, 0));
+                DrawXIcon(g, _btnCancel, cancelHover ? Color.White : Color.FromArgb(196, 202, 218));
+            }
+
+            PaintBarTip(g);
+        }
+
+        private void PaintBarTip(Graphics g)
+        {
+            string tip = HoverTip(_barHover);
+            if (tip == null) return;
+            int W = ClientSize.Width, H = ClientSize.Height;
+            int ax = _barRect.X + _barRect.Width / 2;
+            if (_barHover >= HitToolBase && _barHover < HitToolBase + ToolCount)
+            {
+                Rectangle r = _toolRects[_barHover - HitToolBase];
+                ax = r.X + r.Width / 2;
+            }
+            else if (_barHover >= HitColorBase && _barHover < HitColorBase + ColorCount)
+            {
+                Rectangle r = _colorRects[_barHover - HitColorBase];
+                ax = r.X + r.Width / 2;
+            }
+            else if (_barHover >= HitWidthBase && _barHover < HitWidthBase + WidthCount)
+            {
+                Rectangle r = _widthRects[_barHover - HitWidthBase];
+                ax = r.X + r.Width / 2;
+            }
+            else if (_barHover == HitUndo) ax = _btnUndo.X + _btnUndo.Width / 2;
+            else if (_barHover == HitRedo) ax = _btnRedo.X + _btnRedo.Width / 2;
+            else if (_barHover == HitCopy) ax = _btnCopy.X + _btnCopy.Width / 2;
+            else if (_barHover == HitSave) ax = _btnSave.X + _btnSave.Width / 2;
+            else if (_barHover == HitCancel) ax = _btnCancel.X + _btnCancel.Width / 2;
+
+            using (Font f = new Font("Microsoft YaHei UI", 12.5f, FontStyle.Regular, GraphicsUnit.Pixel))
+            {
+                Size sz = TextRenderer.MeasureText(tip, f);
+                int w = sz.Width + 20, h = 28;
+                int x = ax - w / 2;
+                if (x < 6) x = 6;
+                if (x + w > W - 6) x = W - 6 - w;
+                int y = _barRect.Y - h - 8;
+                if (y < 6) y = _barRect.Bottom + 8;
+                if (y + h > H - 6) y = H - 6 - h;
+                FillRounded(g, new RectangleF(x, y, w, h), 7, Color.FromArgb(242, 14, 16, 22), Color.FromArgb(70, 255, 255, 255));
+                TextRenderer.DrawText(g, tip, f, new Rectangle(x, y, w, h), Color.FromArgb(238, 240, 248), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            }
+        }
+
+        private static string HoverTip(int hit)
+        {
+            switch (hit)
+            {
+                case HitToolBase + 0: return "箭头 · 拖拽指向目标（快捷键 1）";
+                case HitToolBase + 1: return "矩形 · 拖拽框出重点（快捷键 2）";
+                case HitToolBase + 2: return "椭圆 · 拖拽圈出重点（快捷键 3）";
+                case HitToolBase + 3: return "直线 · 拖拽画直线（快捷键 4）";
+                case HitToolBase + 4: return "画笔 · 按住拖动手绘（快捷键 5）";
+                case HitToolBase + 5: return "文字 · 点击后输入，Enter 确认（快捷键 6）";
+                case HitToolBase + 6: return "序号 · 点击自动编号（快捷键 7）";
+                case HitToolBase + 7: return "马赛克 · 拖框遮挡敏感信息（快捷键 8）";
+                case HitToolBase + 8: return "橡皮 · 点击或划过标注进行删除（快捷键 9）";
+                case HitColorBase + 0: return "颜色 · 红";
+                case HitColorBase + 1: return "颜色 · 黄";
+                case HitColorBase + 2: return "颜色 · 蓝";
+                case HitColorBase + 3: return "颜色 · 绿";
+                case HitColorBase + 4: return "颜色 · 白";
+                case HitColorBase + 5: return "颜色 · 黑";
+                case HitWidthBase + 0: return "细 · 线宽 2px / 字号 16px";
+                case HitWidthBase + 1: return "中 · 线宽 4px / 字号 22px";
+                case HitWidthBase + 2: return "粗 · 线宽 7px / 字号 30px";
+                case HitUndo: return "撤销（Ctrl+Z）";
+                case HitRedo: return "重做（Ctrl+Y）";
+                case HitCopy: return "复制到剪贴板并完成（Ctrl+C / Enter）";
+                case HitSave: return "保存 PNG 并复制到剪贴板（Ctrl+S）";
+                case HitCancel: return "取消截图（Esc）";
+            }
+            return null;
+        }
+
+        // ---------------------------------------------------------------- 矢量图标
+        private static void DrawToolIcon(Graphics g, int idx, Rectangle r, Color col)
+        {
+            float x0 = r.X + (r.Width - 20) / 2f;
+            float y0 = r.Y + (r.Height - 20) / 2f;
+            using (Pen p = new Pen(col, 1.7f))
+            {
+                p.StartCap = LineCap.Round; p.EndCap = LineCap.Round; p.LineJoin = LineJoin.Round;
+                using (SolidBrush b = new SolidBrush(col))
+                {
+                    switch (idx)
+                    {
+                        case 0: // 箭头
+                            p.CustomEndCap = new AdjustableArrowCap(3.4f, 4.2f, true);
+                            g.DrawLine(p, x0 + 4f, y0 + 16f, x0 + 14.5f, y0 + 5.5f);
+                            break;
+                        case 1: // 矩形
+                            g.DrawRectangle(p, x0 + 3f, y0 + 5f, 14f, 10f);
+                            break;
+                        case 2: // 椭圆
+                            g.DrawEllipse(p, x0 + 2.5f, y0 + 4.5f, 15f, 11f);
+                            break;
+                        case 3: // 直线
+                            g.DrawLine(p, x0 + 4f, y0 + 16f, x0 + 16f, y0 + 4f);
+                            break;
+                        case 4: // 画笔
+                            using (GraphicsPath gp = new GraphicsPath())
+                            {
+                                gp.AddBezier(x0 + 3f, y0 + 14.5f, x0 + 6f, y0 + 3.5f, x0 + 14f, y0 + 19f, x0 + 17f, y0 + 7.5f);
+                                g.DrawPath(p, gp);
+                            }
+                            break;
+                        case 5: // 文字 T
+                            g.DrawLine(p, x0 + 4.5f, y0 + 5f, x0 + 15.5f, y0 + 5f);
+                            g.DrawLine(p, x0 + 10f, y0 + 5f, x0 + 10f, y0 + 16.5f);
+                            break;
+                        case 6: // 序号 ①
+                            g.DrawEllipse(p, x0 + 2.5f, y0 + 2.5f, 15f, 15f);
+                            using (Pen p2 = new Pen(col, 1.5f))
+                            {
+                                p2.StartCap = LineCap.Round; p2.EndCap = LineCap.Round; p2.LineJoin = LineJoin.Round;
+                                g.DrawLine(p2, x0 + 8.3f, y0 + 7.8f, x0 + 10.6f, y0 + 6f);
+                                g.DrawLine(p2, x0 + 10.6f, y0 + 6f, x0 + 10.6f, y0 + 14.2f);
+                                g.DrawLine(p2, x0 + 8.4f, y0 + 14.2f, x0 + 12.8f, y0 + 14.2f);
+                            }
+                            break;
+                        case 7: // 马赛克
+                            {
+                                float s = 4.2f, gap = 1.6f;
+                                using (Pen thin = new Pen(Color.FromArgb(120, col), 1.1f))
+                                {
+                                    for (int ry = 0; ry < 3; ry++)
+                                    {
+                                        for (int cx = 0; cx < 3; cx++)
+                                        {
+                                            float sx = x0 + 2.5f + cx * (s + gap);
+                                            float sy = y0 + 2.5f + ry * (s + gap);
+                                            if (((ry + cx) & 1) == 0) g.FillRectangle(b, sx, sy, s, s);
+                                            else g.DrawRectangle(thin, sx, sy, s, s);
+                                        }
+                                    }
+                                }
+                            }
+                            break;
+                        case 8: // 橡皮
+                            {
+                                GraphicsState st = g.Save();
+                                g.TranslateTransform(x0 + 10f, y0 + 8.5f);
+                                g.RotateTransform(-38f);
+                                g.DrawRectangle(p, -7f, -3.2f, 14f, 6.4f);
+                                g.DrawLine(p, 1.2f, -3.2f, 1.2f, 3.2f);
+                                g.Restore(st);
+                                g.DrawLine(p, x0 + 3.2f, y0 + 17f, x0 + 16.8f, y0 + 17f);
+                            }
+                            break;
+                    }
+                }
+            }
+        }
+
+        private static void DrawUndoRedoIcon(Graphics g, Rectangle r, Color col, bool redo)
+        {
+            float cx = r.X + r.Width / 2f;
+            float cy = r.Y + r.Height / 2f;
+            GraphicsState st = g.Save();
+            if (redo)
+            {
+                g.TranslateTransform(cx * 2f, 0f);
+                g.ScaleTransform(-1f, 1f);
+            }
+            float radius = 6.2f;
+            float ox = cx, oy = cy + 1.2f;
+            using (Pen p = new Pen(col, 1.8f))
+            {
+                p.StartCap = LineCap.Round; p.EndCap = LineCap.Round;
+                g.DrawArc(p, ox - radius, oy - radius, radius * 2f, radius * 2f, 215f, 300f);
+            }
+            double ang = 215.0 * Math.PI / 180.0;
+            float px = ox + (float)(radius * Math.Cos(ang));
+            float py = oy + (float)(radius * Math.Sin(ang));
+            float tx = (float)Math.Sin(ang);
+            float ty = (float)(-Math.Cos(ang));
+            float tipX = px + tx * 4.6f;
+            float tipY = py + ty * 4.6f;
+            float nx = -ty, ny = tx;
+            PointF[] tri = new PointF[] {
+                new PointF(tipX, tipY),
+                new PointF(px + nx * 3.1f, py + ny * 3.1f),
+                new PointF(px - nx * 3.1f, py - ny * 3.1f)
+            };
+            using (SolidBrush b = new SolidBrush(col)) g.FillPolygon(b, tri);
+            g.Restore(st);
+        }
+
+        private static void DrawXIcon(Graphics g, Rectangle r, Color col)
+        {
+            float cx = r.X + r.Width / 2f, cy = r.Y + r.Height / 2f;
+            using (Pen p = new Pen(col, 1.8f))
+            {
+                p.StartCap = LineCap.Round; p.EndCap = LineCap.Round;
+                g.DrawLine(p, cx - 4.5f, cy - 4.5f, cx + 4.5f, cy + 4.5f);
+                g.DrawLine(p, cx + 4.5f, cy - 4.5f, cx - 4.5f, cy + 4.5f);
+            }
+        }
+
+        // ---------------------------------------------------------------- 绘制：标注图形
+        private void DrawShape(Graphics g, AnnotShape s)
+        {
+            switch (s.Kind)
+            {
+                case AnnotKind.Arrow:
+                    using (Pen p = new Pen(s.Color, s.Width))
+                    {
+                        p.StartCap = LineCap.Round;
+                        p.LineJoin = LineJoin.Round;
+                        p.CustomEndCap = new AdjustableArrowCap(Math.Max(3.2f, s.Width * 0.95f + 1.2f), Math.Max(4.2f, s.Width * 1.25f + 1.8f), true);
+                        g.DrawLine(p, s.Start, s.End);
+                    }
+                    break;
+                case AnnotKind.Line:
+                    using (Pen p = new Pen(s.Color, s.Width))
+                    {
+                        p.StartCap = LineCap.Round; p.EndCap = LineCap.Round;
+                        g.DrawLine(p, s.Start, s.End);
+                    }
+                    break;
+                case AnnotKind.Rect:
+                    {
+                        RectangleF r = s.GetRect();
+                        using (Pen p = new Pen(s.Color, s.Width))
+                        {
+                            p.LineJoin = LineJoin.Miter;
+                            g.DrawRectangle(p, r.X, r.Y, r.Width, r.Height);
+                        }
+                    }
+                    break;
+                case AnnotKind.Ellipse:
+                    {
+                        RectangleF r = s.GetRect();
+                        using (Pen p = new Pen(s.Color, s.Width))
+                            g.DrawEllipse(p, r.X, r.Y, r.Width, r.Height);
+                    }
+                    break;
+                case AnnotKind.Pen:
+                    if (s.Points != null && s.Points.Count >= 2)
+                    {
+                        using (Pen p = new Pen(s.Color, s.Width))
+                        {
+                            p.StartCap = LineCap.Round; p.EndCap = LineCap.Round; p.LineJoin = LineJoin.Round;
+                            g.DrawLines(p, s.Points.ToArray());
+                        }
+                    }
+                    break;
+                case AnnotKind.Text:
+                    DrawShapeText(g, s);
+                    break;
+                case AnnotKind.Number:
+                    DrawNumberShape(g, s);
+                    break;
+                case AnnotKind.Mosaic:
+                    DrawMosaic(g, s);
+                    break;
+            }
+        }
+
+        private static void DrawShapeText(Graphics g, AnnotShape s)
+        {
+            if (string.IsNullOrEmpty(s.Text)) return;
+            using (Font f = new Font("Microsoft YaHei UI", s.Width, FontStyle.Bold, GraphicsUnit.Pixel))
+            {
+                bool dark = Luminance(s.Color) < 110;
+                Color shadow = dark ? Color.FromArgb(170, 255, 255, 255) : Color.FromArgb(190, 0, 0, 0);
+                using (SolidBrush sb = new SolidBrush(shadow))
+                    g.DrawString(s.Text, f, sb, s.Start.X + 1.2f, s.Start.Y + 1.4f, StringFormat.GenericTypographic);
+                using (SolidBrush b = new SolidBrush(s.Color))
+                    g.DrawString(s.Text, f, b, s.Start.X, s.Start.Y, StringFormat.GenericTypographic);
+            }
+        }
+
+        // 紧排测量（不用默认的排版留白），避免多位数被折行/偏移
+        private static SizeF MeasureTight(Graphics g, string text, Font font)
+        {
+            if (string.IsNullOrEmpty(text)) return SizeF.Empty;
+            return g.MeasureString(text, font, new PointF(0f, 0f), StringFormat.GenericTypographic);
+        }
+
+        private static float NumberBaseRadius(float strokeWidth)
+        {
+            return 9f + strokeWidth * 1.5f;
+        }
+
+        private static float NumberFontSize(float strokeWidth)
+        {
+            return NumberBaseRadius(strokeWidth) * 1.22f;
+        }
+
+        private static float NumberLabelFontSize(AnnotShape s)
+        {
+            return NumberFontSize(s.Width) * 1.05f;
+        }
+
+        // 多位数（10、100…）自动加宽徽章，保证数字完整居中显示
+        private static float NumberRadius(AnnotShape s)
+        {
+            float baseR = NumberBaseRadius(s.Width);
+            int digits = s.Number.ToString().Length;
+            if (digits <= 1) return baseR;
+            return baseR + (digits - 1) * baseR * 0.42f;
+        }
+
+        private static void DrawNumberShape(Graphics g, AnnotShape s)
+        {
+            float radius = NumberRadius(s);
+            float cx = s.Start.X, cy = s.Start.Y;
+            using (SolidBrush b = new SolidBrush(s.Color))
+                g.FillEllipse(b, cx - radius, cy - radius, radius * 2f, radius * 2f);
+            using (Pen edge = new Pen(Color.FromArgb(70, 0, 0, 0), 1f))
+                g.DrawEllipse(edge, cx - radius, cy - radius, radius * 2f, radius * 2f);
+            Color tc = Luminance(s.Color) > 150 ? Color.FromArgb(20, 22, 28) : Color.White;
+            float fontSize = NumberFontSize(s.Width);
+            string num = s.Number.ToString();
+            using (Font f = new Font("Microsoft YaHei UI", fontSize, FontStyle.Bold, GraphicsUnit.Pixel))
+            {
+                SizeF ns = MeasureTight(g, num, f);
+                using (SolidBrush tb = new SolidBrush(tc))
+                    g.DrawString(num, f, tb, cx - ns.Width / 2f, cy - ns.Height / 2f, StringFormat.GenericTypographic);
+            }
+            // QQ 风格：编号右侧可附带一段说明文字
+            if (!string.IsNullOrEmpty(s.Text))
+            {
+                float lf = NumberLabelFontSize(s);
+                using (Font tf = new Font("Microsoft YaHei UI", lf, FontStyle.Bold, GraphicsUnit.Pixel))
+                {
+                    SizeF ts = MeasureTight(g, s.Text, tf);
+                    float tx = cx + radius + 4.5f;
+                    float ty = cy - ts.Height / 2f;
+                    bool dark = Luminance(s.Color) < 110;
+                    Color shadow = dark ? Color.FromArgb(170, 255, 255, 255) : Color.FromArgb(185, 0, 0, 0);
+                    using (SolidBrush sb = new SolidBrush(shadow))
+                        g.DrawString(s.Text, tf, sb, tx + 1.2f, ty + 1.4f, StringFormat.GenericTypographic);
+                    using (SolidBrush b2 = new SolidBrush(s.Color))
+                        g.DrawString(s.Text, tf, b2, tx, ty, StringFormat.GenericTypographic);
+                }
+            }
+        }
+
+        private void DrawMosaic(Graphics g, AnnotShape s)
+        {
+            Bitmap src = _screen;
+            RectangleF r = s.GetRect();
+            int x0 = (int)Math.Round(r.X), y0 = (int)Math.Round(r.Y);
+            int x1 = (int)Math.Round(r.Right), y1 = (int)Math.Round(r.Bottom);
+            x0 = Math.Max(0, x0); y0 = Math.Max(0, y0);
+            x1 = Math.Min(src.Width, x1); y1 = Math.Min(src.Height, y1);
+            int w = x1 - x0, h = y1 - y0;
+            if (w <= 0 || h <= 0) return;
+            int block = 12;
+            int cols = Math.Max(1, (int)Math.Ceiling(w / (double)block));
+            int rows = Math.Max(1, (int)Math.Ceiling(h / (double)block));
+            bool fast = (w * h) > 250000;
+
+            using (Bitmap small = new Bitmap(cols, rows, PixelFormat.Format24bppRgb))
+            {
+                for (int ry = 0; ry < rows; ry++)
+                {
+                    int sy0 = y0 + ry * block, sy1 = Math.Min(y1, sy0 + block);
+                    for (int cx = 0; cx < cols; cx++)
+                    {
+                        int sx0 = x0 + cx * block, sx1 = Math.Min(x1, sx0 + block);
+                        Color avg;
+                        if (fast)
+                        {
+                            avg = src.GetPixel((sx0 + sx1) / 2, (sy0 + sy1) / 2);
+                        }
+                        else
+                        {
+                            int rs = 0, gs = 0, bs = 0, n = 0;
+                            for (int yy = sy0; yy < sy1; yy += 4)
+                            {
+                                for (int xx = sx0; xx < sx1; xx += 4)
+                                {
+                                    Color c = src.GetPixel(xx, yy);
+                                    rs += c.R; gs += c.G; bs += c.B; n++;
+                                }
+                            }
+                            avg = n == 0 ? Color.Gray : Color.FromArgb(rs / n, gs / n, bs / n);
+                        }
+                        small.SetPixel(cx, ry, avg);
+                    }
+                }
+                GraphicsState st = g.Save();
+                g.SetClip(r, CombineMode.Intersect);
+                InterpolationMode oldIm = g.InterpolationMode;
+                PixelOffsetMode oldPx = g.PixelOffsetMode;
+                g.InterpolationMode = InterpolationMode.NearestNeighbor;
+                g.PixelOffsetMode = PixelOffsetMode.Half;
+                g.DrawImage(small, new Rectangle(x0, y0, cols * block, rows * block));
+                g.InterpolationMode = oldIm;
+                g.PixelOffsetMode = oldPx;
+                g.Restore(st);
+            }
+        }
+
+        // ---------------------------------------------------------------- 通用工具
+        private static int Luminance(Color c)
+        {
+            return (c.R * 299 + c.G * 587 + c.B * 114) / 1000;
+        }
+
+        private static Color Blend(Color a, Color b, float t)
+        {
+            return Color.FromArgb(
+                (int)(a.R + (b.R - a.R) * t),
+                (int)(a.G + (b.G - a.G) * t),
+                (int)(a.B + (b.B - a.B) * t));
+        }
+
+        private static GraphicsPath RoundRect(RectangleF r, float radius)
+        {
+            GraphicsPath p = new GraphicsPath();
+            float d = radius * 2f;
+            if (d > r.Width) d = r.Width;
+            if (d > r.Height) d = r.Height;
+            if (d <= 0f)
+            {
+                p.AddRectangle(r);
+                return p;
+            }
+            p.AddArc(r.X, r.Y, d, d, 180, 90);
+            p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+            p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+            p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+            p.CloseFigure();
+            return p;
+        }
+
+        private static void FillRounded(Graphics g, RectangleF r, float radius, Color fill, Color border)
+        {
+            using (GraphicsPath path = RoundRect(r, radius))
+            {
+                using (SolidBrush b = new SolidBrush(fill)) g.FillPath(b, path);
+                if (border.A > 0)
+                {
+                    using (Pen p = new Pen(border, 1f)) g.DrawPath(p, path);
+                }
+            }
+        }
+
+        private static float Distance(PointF a, PointF b)
+        {
+            float dx = a.X - b.X, dy = a.Y - b.Y;
+            return (float)Math.Sqrt(dx * dx + dy * dy);
+        }
+
+        private static float DistToSegment(PointF p, PointF a, PointF b)
+        {
+            float dx = b.X - a.X, dy = b.Y - a.Y;
+            float len2 = dx * dx + dy * dy;
+            if (len2 <= 0.0001f) return Distance(p, a);
+            float t = ((p.X - a.X) * dx + (p.Y - a.Y) * dy) / len2;
+            if (t < 0f) t = 0f;
+            if (t > 1f) t = 1f;
+            PointF proj = new PointF(a.X + t * dx, a.Y + t * dy);
+            return Distance(p, proj);
+        }
+
+        private static float PathLength(List<PointF> pts)
+        {
+            float total = 0f;
+            for (int i = 1; i < pts.Count; i++) total += Distance(pts[i - 1], pts[i]);
+            return total;
+        }
+
+        // ---------------------------------------------------------------- 状态与交互
+        private Point ClampPoint(Point p)
+        {
+            int x = p.X, y = p.Y;
+            if (x < 0) x = 0;
+            if (x >= ClientSize.Width) x = ClientSize.Width - 1;
+            if (y < 0) y = 0;
+            if (y >= ClientSize.Height) y = ClientSize.Height - 1;
+            return new Point(x, y);
+        }
+
+        private Rectangle DragRect(Point a, Point b)
+        {
+            int x = Math.Min(a.X, b.X), y = Math.Min(a.Y, b.Y);
+            int w = Math.Abs(a.X - b.X), h = Math.Abs(a.Y - b.Y);
+            Rectangle r = new Rectangle(x, y, w, h);
+            r.Intersect(new Rectangle(0, 0, ClientSize.Width, ClientSize.Height));
+            return r;
+        }
+
+        private int HitBar(Point pt)
+        {
+            if (!_hasSel || !_barRect.Contains(pt)) return HitNone;
+            for (int i = 0; i < ToolCount; i++) if (_toolRects[i].Contains(pt)) return HitToolBase + i;
+            for (int i = 0; i < ColorCount; i++) if (_colorRects[i].Contains(pt)) return HitColorBase + i;
+            for (int i = 0; i < WidthCount; i++) if (_widthRects[i].Contains(pt)) return HitWidthBase + i;
+            if (_btnUndo.Contains(pt) && _undoStack.Count > 0) return HitUndo;
+            if (_btnRedo.Contains(pt) && _redoStack.Count > 0) return HitRedo;
+            if (_btnCopy.Contains(pt)) return HitCopy;
+            if (_btnSave.Contains(pt)) return HitSave;
+            if (_btnCancel.Contains(pt)) return HitCancel;
+            return HitNone;
+        }
+
+        private void ExecuteBar(int hit)
+        {
+            if (hit >= HitToolBase && hit < HitToolBase + ToolCount) { _tool = (AnnotKind)(hit - HitToolBase); return; }
+            if (hit >= HitColorBase && hit < HitColorBase + ColorCount) { _colorIdx = hit - HitColorBase; return; }
+            if (hit >= HitWidthBase && hit < HitWidthBase + WidthCount) { _widthLevel = hit - HitWidthBase; return; }
+            if (hit == HitUndo) { Undo(); return; }
+            if (hit == HitRedo) { Redo(); return; }
+            if (hit == HitCopy) { FinishCopy(); return; }
+            if (hit == HitSave) { FinishSave(); return; }
+            if (hit == HitCancel) { FinishCancel(); return; }
+        }
+
+        private void SelectTool(int idx)
+        {
+            if (idx < 0 || idx >= ToolCount) return;
+            _tool = (AnnotKind)idx;
+            Invalidate();
+        }
+
+        private void SelectFullScreen()
+        {
+            _sel = new Rectangle(0, 0, ClientSize.Width, ClientSize.Height);
+            _hasSel = true;
+            _draggingSel = false;
+            LayoutToolbar();
+            _barHover = HitNone;
+            _barPressed = HitNone;
+            Cursor = Cursors.Cross;
+            Invalidate();
+        }
+
+        private List<AnnotShape> CloneShapes()
+        {
+            List<AnnotShape> list = new List<AnnotShape>(_shapes.Count);
+            foreach (AnnotShape s in _shapes) list.Add(s.Clone());
+            return list;
+        }
+
+        private void PushUndo()
+        {
+            _undoStack.Add(CloneShapes());
+            if (_undoStack.Count > 80) _undoStack.RemoveAt(0);
+            _redoStack.Clear();
+        }
+
+        private void Undo()
+        {
+            if (_undoStack.Count == 0) return;
+            _redoStack.Add(CloneShapes());
+            _shapes = _undoStack[_undoStack.Count - 1];
+            _undoStack.RemoveAt(_undoStack.Count - 1);
+            Invalidate();
+        }
+
+        private void Redo()
+        {
+            if (_redoStack.Count == 0) return;
+            _undoStack.Add(CloneShapes());
+            _shapes = _redoStack[_redoStack.Count - 1];
+            _redoStack.RemoveAt(_redoStack.Count - 1);
+            Invalidate();
+        }
+
+        private void CancelDraft()
+        {
+            _draft = null;
+            _drawing = false;
+            Invalidate();
+        }
+
+        private void FinishDraft()
+        {
+            AnnotShape d = _draft;
+            _draft = null;
+            _drawing = false;
+            if (d != null)
+            {
+                bool ok = false;
+                float dx = Math.Abs(d.End.X - d.Start.X);
+                float dy = Math.Abs(d.End.Y - d.Start.Y);
+                switch (d.Kind)
+                {
+                    case AnnotKind.Pen:
+                        ok = d.Points != null && d.Points.Count >= 2 && PathLength(d.Points) >= 8f;
+                        break;
+                    case AnnotKind.Arrow:
+                    case AnnotKind.Line:
+                        ok = dx * dx + dy * dy >= 36f;
+                        break;
+                    case AnnotKind.Rect:
+                    case AnnotKind.Ellipse:
+                    case AnnotKind.Mosaic:
+                        ok = dx >= 4f && dy >= 4f;
+                        break;
+                }
+                if (ok)
+                {
+                    PushUndo();
+                    _shapes.Add(d);
+                }
+            }
+            Invalidate();
+        }
+
+        private void UpdateDraft(PointF p)
+        {
+            if (_draft == null) return;
+            if (_draft.Kind == AnnotKind.Pen)
+            {
+                PointF last = _draft.Points[_draft.Points.Count - 1];
+                float dx = p.X - last.X, dy = p.Y - last.Y;
+                if (dx * dx + dy * dy >= 4f) _draft.Points.Add(p);
+                _draft.End = p;
+            }
+            else
+            {
+                _draft.End = p;
+            }
+        }
+
+        private void AddNumber(PointF p)
+        {
+            if (_textBox != null) return;
+            PushUndo();
+            int next = 1;
+            foreach (AnnotShape s in _shapes)
+                if (s.Kind == AnnotKind.Number && s.Number >= next) next = s.Number + 1;
+            AnnotShape n = new AnnotShape();
+            n.Kind = AnnotKind.Number;
+            n.Color = Palette[_colorIdx];
+            n.Width = StrokeWidths[_widthLevel];
+            n.Start = p; n.End = p;
+            n.Number = next;
+            _shapes.Add(n);
+            Invalidate();
+            // 参考 QQ 截图：点下编号后，直接在编号右侧继续输入说明文字（留空直接回车/点别处即只保留编号）
+            float radius = NumberRadius(n);
+            float lf = NumberLabelFontSize(n);
+            Font tf = new Font("Microsoft YaHei UI", lf, FontStyle.Bold, GraphicsUnit.Pixel);
+            int boxH = tf.Height + 4;
+            tf.Dispose();
+            Point loc = new Point((int)Math.Round(p.X + radius + 4f), (int)Math.Round(p.Y - boxH / 2f));
+            StartTextEditor(loc, n, lf, Palette[_colorIdx]);
+        }
+
+        private void EraseAt(PointF p)
+        {
+            for (int i = _shapes.Count - 1; i >= 0; i--)
+            {
+                if (ShapeHit(_shapes[i], p, 8f))
+                {
+                    if (!_erasePushed)
+                    {
+                        PushUndo();
+                        _erasePushed = true;
+                    }
+                    _shapes.RemoveAt(i);
+                    Invalidate();
+                    return;
+                }
+            }
+        }
+
+        private static bool ShapeHit(AnnotShape s, PointF p, float radius)
+        {
+            switch (s.Kind)
+            {
+                case AnnotKind.Line:
+                case AnnotKind.Arrow:
+                    return DistToSegment(p, s.Start, s.End) <= radius + s.Width;
+                case AnnotKind.Rect:
+                case AnnotKind.Ellipse:
+                case AnnotKind.Mosaic:
+                    {
+                        RectangleF r = s.GetRect();
+                        RectangleF ex = RectangleF.Inflate(r, radius + s.Width * 0.5f, radius + s.Width * 0.5f);
+                        return ex.Contains(p);
+                    }
+                case AnnotKind.Text:
+                    {
+                        if (string.IsNullOrEmpty(s.Text)) return false;
+                        using (Font f = new Font("Microsoft YaHei UI", s.Width, FontStyle.Bold, GraphicsUnit.Pixel))
+                        {
+                            Size sz = TextRenderer.MeasureText(s.Text, f);
+                            RectangleF r = new RectangleF(s.Start.X - 4f, s.Start.Y - 2f, sz.Width + 8f, sz.Height + 4f);
+                            return r.Contains(p);
+                        }
+                    }
+                case AnnotKind.Number:
+                    {
+                        float rad = NumberRadius(s);
+                        if (Distance(p, s.Start) <= rad + radius) return true;
+                        if (!string.IsNullOrEmpty(s.Text))
+                        {
+                            using (Font f = new Font("Microsoft YaHei UI", NumberLabelFontSize(s), FontStyle.Bold, GraphicsUnit.Pixel))
+                            {
+                                Size sz = TextRenderer.MeasureText(s.Text, f);
+                                RectangleF lr = new RectangleF(s.Start.X + rad + 2f, s.Start.Y - sz.Height / 2f - 2f, sz.Width + 8f, sz.Height + 4f);
+                                if (lr.Contains(p)) return true;
+                            }
+                        }
+                        return false;
+                    }
+                case AnnotKind.Pen:
+                    if (s.Points == null || s.Points.Count == 0) return false;
+                    if (s.Points.Count == 1) return Distance(p, s.Points[0]) <= radius + s.Width;
+                    for (int i = 1; i < s.Points.Count; i++)
+                        if (DistToSegment(p, s.Points[i - 1], s.Points[i]) <= radius + s.Width) return true;
+                    return false;
+            }
+            return false;
+        }
+
+        // ---------------------------------------------------------------- 文字输入（无边框贴图输入）
+        private void BeginTextInput(Point pt)
+        {
+            if (_textBox != null) return;
+            StartTextEditor(pt, null, TextSizes[_widthLevel], Palette[_colorIdx]);
+        }
+
+        private void StartTextEditor(Point loc, AnnotShape number, float fontPx, Color color)
+        {
+            if (_textBox != null) return;
+            _editNumber = number;
+            _textColor = color;
+            _textSizePx = fontPx;
+
+            Font tf = new Font("Microsoft YaHei UI", fontPx, FontStyle.Bold, GraphicsUnit.Pixel);
+            int boxH = tf.Height + 4;
+            int boxW = 220;
+            int x = loc.X, y = loc.Y;
+            if (x > ClientSize.Width - 64) x = Math.Max(4, ClientSize.Width - 64);
+            if (x + boxW > ClientSize.Width - 4) boxW = Math.Max(56, ClientSize.Width - 4 - x);
+            if (y + boxH > ClientSize.Height - 4) y = Math.Max(4, ClientSize.Height - boxH - 4);
+            if (y < 0) y = 0;
+
+            _textAnchor = new Point(x, y);
+            _editBoxH = boxH;
+
+            // 不要黑色输入框：无边框，底色取自截图对应区域，输入时就像直接在画面上打字
+            Color bg = SampleBackgroundColor(new Rectangle(x, y, Math.Min(boxW, 160), boxH));
+            Color fg = Luminance(color) < 70 ? Color.FromArgb(235, 237, 244) : color;
+
+            TextBox tb = new TextBox();
+            tb.BorderStyle = BorderStyle.None;
+            tb.Font = tf;
+            tb.AutoSize = false;
+            tb.Multiline = false;
+            tb.Width = boxW;
+            tb.Height = boxH;
+            tb.Location = new Point(x, y);
+            tb.BackColor = bg;
+            tb.ForeColor = fg;
+            tb.KeyDown += OnTextBoxKeyDown;
+            tb.LostFocus += OnTextBoxLostFocus;
+            tb.TextChanged += OnTextBoxTextChanged;
+            _textBox = tb;
+            Controls.Add(tb);
+            tb.Focus();
+        }
+
+        // 从冻结截图中取该区域的主色作为输入框底色（分桶取众数，避开图片里的文字/线条干扰）
+        private Color SampleBackgroundColor(Rectangle area)
+        {
+            if (_screen == null) return Color.White;
+            Rectangle safe = Rectangle.Intersect(area, new Rectangle(0, 0, _screen.Width, _screen.Height));
+            if (safe.Width <= 0 || safe.Height <= 0) return Color.White;
+            Dictionary<int, int[]> stats = new Dictionary<int, int[]>();
+            int stepX = Math.Max(1, safe.Width / 16);
+            int stepY = Math.Max(1, safe.Height / 4);
+            for (int yy = safe.Y + stepY / 2; yy < safe.Bottom; yy += stepY)
+            {
+                for (int xx = safe.X + stepX / 2; xx < safe.Right; xx += stepX)
+                {
+                    Color c = _screen.GetPixel(xx, yy);
+                    int key = ((c.R >> 4) << 8) | ((c.G >> 4) << 4) | (c.B >> 4);
+                    int[] v;
+                    if (!stats.TryGetValue(key, out v)) { v = new int[4]; stats[key] = v; }
+                    v[0]++; v[1] += c.R; v[2] += c.G; v[3] += c.B;
+                }
+            }
+            int[] best = null;
+            foreach (KeyValuePair<int, int[]> kv in stats)
+                if (best == null || kv.Value[0] > best[0]) best = kv.Value;
+            if (best == null) return Color.White;
+            return Color.FromArgb(best[1] / best[0], best[2] / best[0], best[3] / best[0]);
+        }
+
+        private void OnTextBoxTextChanged(object sender, EventArgs e)
+        {
+            TextBox tb = _textBox;
+            if (tb == null) return;
+            string sample = tb.Text.Length == 0 ? "中" : tb.Text;
+            int tw = TextRenderer.MeasureText(sample, tb.Font).Width + 18;
+            int maxW = Math.Max(56, ClientSize.Width - tb.Left - 4);
+            int w = Math.Max(56, Math.Min(maxW, tw));
+            if (w != tb.Width) tb.Width = w;
+        }
+
+        private void OnTextBoxKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.Enter)
+            {
+                e.Handled = true;
+                e.SuppressKeyPress = true;
+                CommitText();
+            }
+            else if (e.KeyCode == Keys.Escape)
+            {
+                e.Handled = true;
+                e.SuppressKeyPress = true;
+                CancelText();
+            }
+        }
+
+        private void OnTextBoxLostFocus(object sender, EventArgs e)
+        {
+            if (_textBox != null) CommitText();
+        }
+
+        private void CloseTextEditor()
+        {
+            TextBox tb = _textBox;
+            if (tb == null) return;
+            _textBox = null;
+            tb.KeyDown -= OnTextBoxKeyDown;
+            tb.LostFocus -= OnTextBoxLostFocus;
+            tb.TextChanged -= OnTextBoxTextChanged;
+            Font f = tb.Font;
+            Controls.Remove(tb);
+            tb.Dispose();
+            try { if (f != null) f.Dispose(); } catch { }
+        }
+
+        private void CommitText()
+        {
+            if (_textBox == null) return;
+            string txt = _textBox.Text;
+            CloseTextEditor();
+            AnnotShape num = _editNumber;
+            _editNumber = null;
+            if (num != null)
+            {
+                // 编号附带的说明文字：留空则只保留编号徽章
+                num.Text = txt == null ? "" : txt.Trim();
+            }
+            else if (!string.IsNullOrEmpty(txt) && txt.Trim().Length > 0)
+            {
+                PushUndo();
+                AnnotShape s = new AnnotShape();
+                s.Kind = AnnotKind.Text;
+                s.Color = _textColor;
+                s.Width = _textSizePx;
+                float offY = Math.Max(0f, (_editBoxH - _textSizePx * 1.32f) * 0.5f);
+                s.Start = new PointF(_textAnchor.X + 1f, _textAnchor.Y + offY);
+                s.End = s.Start;
+                s.Text = txt;
+                _shapes.Add(s);
+            }
+            if (!IsDisposed)
+            {
+                try { Activate(); Focus(); } catch { }
+                Invalidate();
+            }
+        }
+
+        private void CancelText()
+        {
+            if (_textBox == null) return;
+            CloseTextEditor();
+            AnnotShape num = _editNumber;
+            _editNumber = null;
+            if (num != null)
+            {
+                // 取消正在输入说明的编号：把这个刚加的编号也一并撤回，避免编号跳号
+                _shapes.Remove(num);
+                if (_undoStack.Count > 0)
+                {
+                    _shapes = _undoStack[_undoStack.Count - 1];
+                    _undoStack.RemoveAt(_undoStack.Count - 1);
+                }
+            }
+            if (!IsDisposed)
+            {
+                try { Activate(); Focus(); } catch { }
+                Invalidate();
+            }
+        }
+
+        // ---------------------------------------------------------------- 输入事件
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            _lastMouse = e.Location;
+            _hasMouse = true;
+
+            if (e.Button == MouseButtons.Right)
+            {
+                if (_drawing) { CancelDraft(); return; }
+                if (!_hasSel) { FinishCancel(); return; }
+                if (_textBox == null) { /* 编辑状态右键不意外退出，避免误触丢失标注 */ }
+                return;
+            }
+            if (e.Button != MouseButtons.Left) return;
+
+            // 点击到输入框以外的位置：先提交当前输入（编号附带文字留空则只保留编号）
+            if (_textBox != null) CommitText();
+
+            if (!_hasSel)
+            {
+                if (_hintFullRect.Contains(e.Location)) { SelectFullScreen(); return; }
+                _draggingSel = true;
+                _selStart = ClampPoint(e.Location);
+                _sel = new Rectangle(_selStart.X, _selStart.Y, 0, 0);
+                Invalidate();
+                return;
+            }
+
+            int hit = HitBar(e.Location);
+            if (hit != HitNone)
+            {
+                _barPressed = hit;
+                Invalidate();
+                return;
+            }
+            if (!_sel.Contains(e.Location)) return;
+
+            PointF p = e.Location;
+            if (_tool == AnnotKind.Eraser)
+            {
+                _erasing = true;
+                _erasePushed = false;
+                EraseAt(p);
+                return;
+            }
+            if (_tool == AnnotKind.Text)
+            {
+                BeginTextInput(e.Location);
+                return;
+            }
+            if (_tool == AnnotKind.Number)
+            {
+                AddNumber(p);
+                return;
+            }
+
+            AnnotShape d = new AnnotShape();
+            d.Kind = _tool;
+            d.Color = Palette[_colorIdx];
+            d.Width = StrokeWidths[_widthLevel];
+            d.Start = p;
+            d.End = p;
+            if (_tool == AnnotKind.Pen)
+            {
+                d.Points = new List<PointF>();
+                d.Points.Add(p);
+            }
+            _draft = d;
+            _drawing = true;
+            Invalidate();
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            _lastMouse = e.Location;
+            _hasMouse = true;
+
+            if (!_hasSel)
+            {
+                Cursor = _hintFullRect.Contains(e.Location) ? Cursors.Hand : Cursors.Cross;
+                if (_draggingSel) _sel = DragRect(_selStart, ClampPoint(e.Location));
+                Invalidate();
+                return;
+            }
+            if (_drawing && _draft != null)
+            {
+                UpdateDraft(e.Location);
+                Invalidate();
+                return;
+            }
+            if (_erasing)
+            {
+                EraseAt(e.Location);
+                return;
+            }
+            int hit = HitBar(e.Location);
+            if (hit != _barHover)
+            {
+                _barHover = hit;
+                Invalidate();
+            }
+            Cursor = hit != HitNone ? Cursors.Hand : Cursors.Cross;
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            if (e.Button != MouseButtons.Left) return;
+
+            if (_draggingSel)
+            {
+                _draggingSel = false;
+                Rectangle r = DragRect(_selStart, ClampPoint(e.Location));
+                if (r.Width >= 6 && r.Height >= 6)
+                {
+                    _sel = r;
+                    _hasSel = true;
+                    LayoutToolbar();
+                    _barHover = HitNone;
+                    _barPressed = HitNone;
+                }
+                else
+                {
+                    _sel = Rectangle.Empty;
+                }
+                Invalidate();
+                return;
+            }
+            if (_barPressed != HitNone)
+            {
+                int hit = _barPressed;
+                _barPressed = HitNone;
+                if (HitBar(e.Location) == hit) ExecuteBar(hit);
+                Invalidate();
+                return;
+            }
+            if (_drawing) { FinishDraft(); return; }
+            if (_erasing)
+            {
+                _erasing = false;
+                _erasePushed = false;
+            }
+        }
+
+        protected override void OnMouseDoubleClick(MouseEventArgs e)
+        {
+            base.OnMouseDoubleClick(e);
+            if (e.Button == MouseButtons.Left && !_hasSel)
+            {
+                _draggingSel = false;
+                SelectFullScreen();
+            }
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+            if (_textBox != null) return;   // 文本框聚焦时由其自身处理 Enter / Esc
+            Keys k = e.KeyCode;
+            if (k == Keys.Escape)
+            {
+                e.Handled = true;
+                e.SuppressKeyPress = true;
+                if (_drawing) { CancelDraft(); return; }
+                if (_erasing) { _erasing = false; _erasePushed = false; return; }
+                FinishCancel();
+                return;
+            }
+            if (e.Control)
+            {
+                if (k == Keys.Z)
+                {
+                    e.Handled = true;
+                    e.SuppressKeyPress = true;
+                    if (e.Shift) Redo(); else Undo();
+                }
+                else if (k == Keys.Y)
+                {
+                    e.Handled = true;
+                    e.SuppressKeyPress = true;
+                    Redo();
+                }
+                else if (k == Keys.C)
+                {
+                    e.Handled = true;
+                    e.SuppressKeyPress = true;
+                    if (_hasSel) FinishCopy();
+                }
+                else if (k == Keys.S)
+                {
+                    e.Handled = true;
+                    e.SuppressKeyPress = true;
+                    if (_hasSel) FinishSave();
+                }
+                return;
+            }
+            if (e.Alt) return;
+            if (k == Keys.Enter)
+            {
+                e.Handled = true;
+                e.SuppressKeyPress = true;
+                if (!_hasSel) SelectFullScreen();
+                else FinishCopy();
+                return;
+            }
+            if (_hasSel)
+            {
+                if (k >= Keys.D1 && k <= Keys.D9) { SelectTool((int)(k - Keys.D1)); e.Handled = true; return; }
+                if (k >= Keys.NumPad1 && k <= Keys.NumPad9) { SelectTool((int)(k - Keys.NumPad1)); e.Handled = true; return; }
+            }
+        }
+
+        // ---------------------------------------------------------------- 导出：复制 / 保存 / 取消
+        private Bitmap RenderOutput()
+        {
+            int w = _sel.Width, h = _sel.Height;
+            Bitmap bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+            using (Graphics g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                g.TranslateTransform(-_sel.X, -_sel.Y);
+                g.DrawImage(_screen, new Rectangle(_sel.X, _sel.Y, w, h), new Rectangle(_sel.X, _sel.Y, w, h), GraphicsUnit.Pixel);
+                foreach (AnnotShape s in _shapes) DrawShape(g, s);
+            }
+            return bmp;
+        }
+
+        private static bool TrySetClipboard(Bitmap bmp)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                try
+                {
+                    Clipboard.SetImage(bmp);
+                    return true;
+                }
+                catch
+                {
+                    try { System.Threading.Thread.Sleep(40); } catch { }
+                }
+            }
+            return false;
+        }
+
+        private void FinishCopy()
+        {
+            if (_textBox != null) CommitText();
+            if (!_hasSel) return;
+            Bitmap bmp = null;
+            try
+            {
+                bmp = RenderOutput();
+                if (!TrySetClipboard(bmp))
+                {
+                    ShowToast("剪贴板正被其他程序占用，请稍后再试");
+                    return;
+                }
+                ScreenshotResult res = new ScreenshotResult();
+                res.Copied = true;
+                res.Message = "截图已复制到剪贴板";
+                Finish(res);
+            }
+            catch (Exception ex)
+            {
+                ShowToast("复制失败：" + ex.Message);
+            }
+            finally
+            {
+                if (bmp != null) bmp.Dispose();
+            }
+        }
+
+        private void FinishSave()
+        {
+            if (_textBox != null) CommitText();
+            if (!_hasSel) return;
+            Bitmap bmp = null;
+            try
+            {
+                Directory.CreateDirectory(_screenshotDir);
+                bmp = RenderOutput();
+                string fileName = "截图_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + "_" + DateTime.Now.Millisecond.ToString("000") + ".png";
+                string path = Path.Combine(_screenshotDir, fileName);
+                bmp.Save(path, ImageFormat.Png);
+                bool copied = TrySetClipboard(bmp);
+                ScreenshotResult res = new ScreenshotResult();
+                res.Saved = true;
+                res.Copied = copied;
+                res.Path = path;
+                res.Message = copied ? "截图已保存并复制到剪贴板" : "截图已保存";
+                Finish(res);
+            }
+            catch (Exception ex)
+            {
+                ShowToast("保存失败：" + ex.Message);
+            }
+            finally
+            {
+                if (bmp != null) bmp.Dispose();
+            }
+        }
+
+        private void FinishCancel()
+        {
+            if (_closingDone) return;
+            ScreenshotResult res = new ScreenshotResult();
+            res.Canceled = true;
+            Finish(res);
+        }
+
+        private void Finish(ScreenshotResult res)
+        {
+            if (_closingDone) return;
+            _closingDone = true;
+            Action<ScreenshotResult> cb = _onDone;
+            try { Close(); } catch { }
+            if (cb != null)
+            {
+                try { cb(res); } catch { }
+            }
+        }
+
+        private void PaintToast(Graphics g, int W, int H)
+        {
+            if (string.IsNullOrEmpty(_toast)) return;
+            using (Font f = new Font("Microsoft YaHei UI", 13f, FontStyle.Regular, GraphicsUnit.Pixel))
+            {
+                Size sz = TextRenderer.MeasureText(_toast, f);
+                int w = sz.Width + 28, h = 34;
+                Rectangle pb = Screen.PrimaryScreen.Bounds;
+                int cx = pb.X - _bounds.X + pb.Width / 2;
+                int x = cx - w / 2;
+                if (x < 8) x = 8;
+                if (x + w > W - 8) x = W - 8 - w;
+                int y = pb.Bottom - _bounds.Y - 74;
+                if (y < 8) y = 8;
+                FillRounded(g, new RectangleF(x, y, w, h), 10, Color.FromArgb(238, 18, 20, 28), Color.FromArgb(80, 255, 255, 255));
+                TextRenderer.DrawText(g, _toast, f, new Rectangle(x, y, w, h), Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            }
+        }
+
+        private void ShowToast(string msg)
+        {
+            _toast = msg;
+            _toastTimer.Stop();
+            _toastTimer.Start();
+            Invalidate();
         }
     }
 }
