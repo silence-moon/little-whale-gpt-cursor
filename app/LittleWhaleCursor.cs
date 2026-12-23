@@ -25,10 +25,16 @@ namespace LittleWhaleCursor
         [STAThread]
         private static void Main()
         {
-            try { SetProcessDPIAware(); } catch { }
-            Application.EnableVisualStyles();
-            Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new MainForm());
+            bool createdNew;
+            using (System.Threading.Mutex mutex = new System.Threading.Mutex(true, "Local\\LittleWhaleCursorSingleInstance", out createdNew))
+            {
+                if (!createdNew) return;
+
+                try { SetProcessDPIAware(); } catch { }
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                Application.Run(new MainForm());
+            }
         }
     }
 
@@ -257,6 +263,8 @@ namespace LittleWhaleCursor
 
         private const string CursorsReg = @"Control Panel\Cursors";
         private const string AppReg = @"Software\CursorSkins";
+        private const string RunReg = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        private const string RunValueName = "LittleWhaleCursor";
         private const uint SPI_SETCURSORS = 0x0057;
 
         // ---------------- 几何
@@ -308,10 +316,13 @@ namespace LittleWhaleCursor
         // ---------------- 系统托盘
         private NotifyIcon _tray;
         private ContextMenuStrip _trayMenu;
-        private ToolStripMenuItem _miShow, _miAuto, _miWhale, _miGpt, _miApply, _miRestore, _miFolder, _miExit;
+        private ToolStripMenuItem _miShow, _miAuto, _miWhale, _miGpt, _miApply, _miRestore, _miFolder, _miAutoStart, _miExit;
         private Icon _icoWhale, _icoGpt, _fallbackIcon;
         private bool _reallyExit;
         private bool _trayHintShown;
+        private bool _autoStart = true;
+        private bool _startMinimized;
+        private bool _allowShow;
 
         private string DataDir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CursorSkins"); } }
         private string PackDir(string pack) { return Path.Combine(Path.Combine(DataDir, "pack"), pack); }
@@ -335,7 +346,10 @@ namespace LittleWhaleCursor
                 for (int c = 0; c < 5; c++)
                     _cardRects[r * 5 + c] = new Rectangle(GX + c * (CARDW + GAPX), GY + r * (CARDH + GAPY), CARDW, CARDH);
 
+            _startMinimized = HasMinimizedArg();
             LoadMode();
+            LoadAutoStart();
+            SyncAutostart();
             _inputPack = DetectSystemPack();   // 启动初值：系统 UI 语言；运行期由 PollInputLanguage 实时更新
             _pack = EffectivePack();
             _p = _pack == "gpt" ? _gptDef : _whaleDef;
@@ -344,6 +358,12 @@ namespace LittleWhaleCursor
             EnsurePackExtracted(_pack);
             _appliedPack = IsAppliedPack();
             BuildTray();
+
+            if (_startMinimized)
+            {
+                _trayHintShown = true;
+                Hide();
+            }
 
             // 表单默认光标用皮肤箭头（加载失败则保持系统默认）
             Cursor initArrow = SkinArrowCursor();
@@ -407,6 +427,99 @@ namespace LittleWhaleCursor
                 }
             }
             catch { }
+        }
+
+        private static bool HasMinimizedArg()
+        {
+            foreach (string arg in Environment.GetCommandLineArgs())
+            {
+                string a = (arg ?? string.Empty).Trim().ToLowerInvariant();
+                if (a == "--minimized" || a == "-minimized" || a == "/minimized" ||
+                    a == "--background" || a == "-background" || a == "/background")
+                    return true;
+            }
+            return false;
+        }
+
+        private void LoadAutoStart()
+        {
+            _autoStart = true;
+            try
+            {
+                using (RegistryKey k = Registry.CurrentUser.OpenSubKey(AppReg, false))
+                {
+                    if (k != null)
+                    {
+                        object v = k.GetValue("AutoStart", null);
+                        if (v != null)
+                        {
+                            string s = v.ToString().Trim().ToLowerInvariant();
+                            _autoStart = !(s == "0" || s == "false" || s == "no" || s == "off" || s == "disabled");
+                        }
+                    }
+                }
+            }
+            catch { }
+            SaveAutoStartPreference();
+        }
+
+        private void SaveAutoStartPreference()
+        {
+            try
+            {
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(AppReg))
+                {
+                    if (k != null) k.SetValue("AutoStart", _autoStart ? 1 : 0, RegistryValueKind.DWord);
+                }
+            }
+            catch { }
+        }
+
+        private void SyncAutostart()
+        {
+            if (_autoStart) RegisterAutostart();
+            else UnregisterAutostart();
+        }
+
+        private static string AutostartCommand()
+        {
+            string exe = Application.ExecutablePath;
+            if (string.IsNullOrEmpty(exe)) exe = Assembly.GetExecutingAssembly().Location;
+            return "\"" + exe + "\" --minimized";
+        }
+
+        private void RegisterAutostart()
+        {
+            try
+            {
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(RunReg))
+                {
+                    if (k != null) k.SetValue(RunValueName, AutostartCommand(), RegistryValueKind.String);
+                }
+            }
+            catch { }
+        }
+
+        private void UnregisterAutostart()
+        {
+            try
+            {
+                using (RegistryKey k = Registry.CurrentUser.OpenSubKey(RunReg, true))
+                {
+                    if (k != null) k.DeleteValue(RunValueName, false);
+                }
+            }
+            catch { }
+        }
+
+        private void SetAutoStart(bool enabled)
+        {
+            _autoStart = enabled;
+            SaveAutoStartPreference();
+            SyncAutostart();
+            UpdateTrayMenu();
+            ShowBalloon("小鲸鱼 & GPT 光标", enabled ? "开机自启已开启：下次登录后将在托盘后台运行。" : "开机自启已关闭：下次登录不会自动启动。");
+            if (Visible) Invalidate();
         }
 
         // 查询某窗口当前输入语言桶：1 = 中文输入态，0 = 英文/非中文输入态，-1 = 无法判断（保持上次状态）
@@ -1407,6 +1520,8 @@ namespace LittleWhaleCursor
             _miRestore.Click += delegate { RestoreSystemCursors(); if (!Visible) ShowBalloon("小鲸鱼 & GPT 光标", _status); };
             _miFolder = new ToolStripMenuItem("打开光标文件夹");
             _miFolder.Click += delegate { OpenPackFolder(); };
+            _miAutoStart = new ToolStripMenuItem("开机自启（后台常驻）");
+            _miAutoStart.Click += delegate { SetAutoStart(!_autoStart); };
             _miExit = new ToolStripMenuItem("退出");
             _miExit.Click += delegate { ExitApplication(); };
 
@@ -1419,6 +1534,7 @@ namespace LittleWhaleCursor
             _trayMenu.Items.Add(_miApply);
             _trayMenu.Items.Add(_miRestore);
             _trayMenu.Items.Add(_miFolder);
+            _trayMenu.Items.Add(_miAutoStart);
             _trayMenu.Items.Add(new ToolStripSeparator());
             _trayMenu.Items.Add(_miExit);
             _trayMenu.Opening += delegate { UpdateTrayMenu(); };
@@ -1444,6 +1560,7 @@ namespace LittleWhaleCursor
                 _miAuto.Checked = _mode == "auto";
                 _miWhale.Checked = _mode == "whale";
                 _miGpt.Checked = _mode == "gpt";
+                if (_miAutoStart != null) _miAutoStart.Checked = _autoStart;
                 _miApply.Text = "一键应用当前光标（" + PackLabel(_pack) + "）";
             }
             catch { }
@@ -1495,6 +1612,7 @@ namespace LittleWhaleCursor
         {
             try
             {
+                _allowShow = true;
                 if (!Visible) Show();
                 if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
                 Activate();
@@ -1509,6 +1627,16 @@ namespace LittleWhaleCursor
             try { if (_tray != null) _tray.Visible = false; } catch { }
             _timer.Stop();
             Close();
+        }
+
+        protected override void SetVisibleCore(bool value)
+        {
+            if (value && _startMinimized && !_allowShow)
+            {
+                base.SetVisibleCore(false);
+                return;
+            }
+            base.SetVisibleCore(value);
         }
 
         protected override void OnResize(EventArgs e)
