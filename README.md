@@ -1,6 +1,6 @@
 # Cursor Skins · Windows 个性化鼠标光标皮肤
 
-基于自研流水线生成的 Windows 鼠标光标皮肤（CUR 静态 / ANI 动态），配套单文件 WinForms 应用：内嵌两套角色资源、运行期实时跟随中英文输入态、系统托盘常驻、开机自启（默认开启，托盘可关闭）、单实例运行、一键应用、自动备份、可还原。
+基于自研流水线生成的 Windows 鼠标光标皮肤（CUR 静态 / ANI 动态），配套单文件 WinForms 应用：内嵌两套角色资源、运行期实时跟随中英文输入态、系统托盘常驻、开机自启（默认开启，托盘可关闭）、单实例运行、一键应用、自动备份、可还原；托盘内可勾选开启全屏截图快捷键，组合键可自定义。
 
 ## 当前版本：v2 · 双角色双语言（实时跟随 + 系统托盘）
 
@@ -12,8 +12,9 @@
 - **实时自动跟随（默认 `auto`）**：程序运行期间约每 120ms 侦测一次前台窗口的输入态——`GetKeyboardLayout` 非中文键盘布局 → `gpt`；中文布局（如 0x0804）则用 `ImmGetDefaultIMEWnd` + `WM_IME_CONTROL / IMC_GETCONVERSIONMODE` 读转换模式，`IME_CMODE_NATIVE (0x0001)` 置位 → 中文 `whale`，否则英文 `gpt`。已点过「应用」的情况下，输入态变化后会自动 `SwitchPack` + `ApplyCursors`（写注册表 15 项 + `SetSystemCursor`），约 0.1–0.25s 内把系统光标实时换成对应角色，无需重新点应用。读不到状态（超时/异常）保持上次角色；本程序自身窗口无文本焦点时 IME 常为默认 0，仅在明确为中文态时才采信，避免点一下本窗口就误切英文。
 - **手动锁定**：顶部三态分段控件「自动 / 中文·小鲸鱼 / EN·GPT」，选择写入 `HKCU\Software\CursorSkins\Mode`（`auto` / `whale` / `gpt`），重启后保留。选择 `whale` / `gpt` 即固定该角色、不再自动跟随；重新点「自动」立即恢复跟随当前输入态。
 - **已启用时切换**：点标签立即把系统光标换成对应包（备份只在首次写入，仍可一键还原到最初系统方案）。
-- **系统托盘常驻**：启动即在托盘显示图标（随当前角色切换鲸鱼/ GPT 图标），悬停提示当前角色、模式与启用状态。点最小化或关闭按钮（×）只隐藏到托盘、不退出，后台继续实时跟随并切换系统光标；单击托盘图标恢复主窗口。右键菜单：显示主窗口 / 自动跟随 / 锁定·中文小鲸鱼 / 锁定·EN·GPT（带复选标记）/ 一键应用当前光标 / 恢复系统光标 / 打开光标文件夹 / 开机自启（后台常驻）/ 退出。退出后不再自动跟随，已应用的系统光标保持现状。
+- **系统托盘常驻**：启动即在托盘显示图标（随当前角色切换鲸鱼/ GPT 图标），悬停提示当前角色、模式与启用状态。点最小化或关闭按钮（×）只隐藏到托盘、不退出，后台继续实时跟随并切换系统光标；单击托盘图标恢复主窗口。右键菜单：显示主窗口 / 自动跟随 / 锁定·中文小鲸鱼 / 锁定·EN·GPT（带复选标记）/ 一键应用当前光标 / 恢复系统光标 / 打开光标文件夹 / 开机自启（后台常驻）/ 启用截图快捷键 / 截图快捷键设置 / 立即截图 / 打开截图文件夹 / 退出。退出后不再自动跟随，已应用的系统光标保持现状。
 - **开机自启与后台常驻（默认开启）**：首次启动即在 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 写入当前 exe 启动命令（带 `--minimized`，登录后直接驻留托盘）；偏好存于 `HKCU\Software\CursorSkins\AutoStart`（DWord `1`/`0`）。右键托盘「开机自启（后台常驻）」可显式关闭；关闭后下次登录不启动，手动双击仍可运行。程序为单实例，重复启动不会开第二个进程；关闭窗口只隐藏到托盘，只有托盘「退出」结束进程。
+- **可选截图快捷键（默认关闭）**：托盘勾选「启用截图快捷键」后注册全局热键，默认 `Ctrl+Alt+S`；点「快捷键：…」可在弹出窗口中按下新的组合键完成自定义。截图捕获所有显示器拼成的全屏区域，保存为 PNG 到 `%LOCALAPPDATA%\CursorSkins\screenshots\`，同时复制到剪贴板；菜单另有「立即截图」和「打开截图文件夹」。偏好存于 `HKCU\Software\CursorSkins\ScreenshotEnabled`（DWord `1`/`0`）与 `ScreenshotHotkey`（字符串）。
 - **单 exe 内嵌两套**：`out/LittleWhaleCursor.exe` 约 10.3 MB，内嵌 30 个光标文件（2×15）+ 96 张界面帧 + 2 张角色头像 + 2 个多尺寸应用图标，不依赖外部文件。
 - **小尺寸简化帧**：每个槽位 32/48px 用简化帧（去发丝/围裙细节、加粗描边、裁剪头部），64/96px 用完整帧；CUR 内嵌 32/48/64/96 四档。
 - 15 个标准系统光标槽位：Arrow / Help / AppStarting / Wait / Crosshair / IBeam / NWPen / No / SizeNS / SizeWE / SizeNWSE / SizeNESW / SizeAll / UpArrow / Hand；其中 Help / AppStarting / Wait 为 12 帧 · 12fps ANI，其余 12 枚为静态 CUR。
@@ -89,6 +90,7 @@ docs/                         # 预览图与文档（PLAN_v2.md、光标一览�
 - 资源名：`cur.<pack>.<id>`、`ui.<pack>.<id>.<ii>`、`hero.<pack>`、`icon.<pack>`；改 `build.rsp` 时与 C# 内 `Res(...)` 保持一致。
 - 系统托盘：`NotifyIcon` + `ContextMenuStrip`，窗口与托盘共用 `SetMode / ApplyCurrentPack / RestoreSystemCursors / OpenPackFolder`；`OnFormClosing` 对 `CloseReason.UserClosing` 取消关闭并 `Hide()`，托盘「退出」置 `_reallyExit=true` 后 `_tray.Visible=false` 再 `Close()`；托盘图标与窗口图标由 `icon.whale` / `icon.gpt` 两枚内嵌多尺寸 ico 随 `_pack` 切换，`UpdateTrayVisuals()` 同步图标与工具提示（≤60 字符）。
 - 自启与单实例：`Main` 用 `Local\LittleWhaleCursorSingleInstance` 互斥量保证只运行一个实例；`AutoStart` 偏好缺省视为开启，启动时同步 `HKCU\...\Run` 的 `LittleWhaleCursor` 项（命令为当前 exe 加 `--minimized`）；`--minimized` 经 `SetVisibleCore` 拦截首次显示，托盘单击恢复时再放开窗口。
+- 截图热键：`RegisterHotKey` / `UnregisterHotKey` 绑定唯一热键 ID，`WndProc` 接收 `WM_HOTKEY`；修饰键按 `MOD_CONTROL / MOD_ALT / MOD_SHIFT / MOD_WIN` 组合，热键字符串与 `Keys` 枚举双向转换。截图前若主窗口可见会先隐藏 120ms，避免把应用自身界面拍进 PNG；捕获范围为 `Screen.AllScreens` 的并集。
 - 输入态侦测：`GetWindowThreadProcessId(fg)` 取前台线程 → `GetKeyboardLayout(tid)`（低 16 位为主语言 ID，`& 0x3FF == 0x04` 即中文）→ `ImmGetDefaultIMEWnd(fg)` 取 IME 默认窗口 → `SendMessageTimeout(..., WM_IME_CONTROL=0x0283, IMC_GETCONVERSIONMODE=0x0001, ..., SMTO_ABORTIFHUNG, 80ms, out mode)`，`mode & IME_CMODE_NATIVE (0x0001)` 判断中/英。跨进程读取可用；`SendMessageTimeout` 避免输入法卡死时阻塞 UI 线程；当 `_mode != "auto"` 时仍更新 `_inputPack` 但不应用，切回自动立即取用最新值。
 
 ## 已知限制
@@ -96,6 +98,7 @@ docs/                         # 预览图与文档（PLAN_v2.md、光标一览�
 - 跨注销/重启后，光标注册表方案由系统加载；本应用默认随登录自启并在托盘后台驻留。关闭自启后，已写入的光标方案仍保留，但不会自动启动本应用跟随输入态切换。
 - exe 文件本身的图标固定为鲸鱼 ico（`/win32icon` 不支持按包切换）；运行期窗口图标与托盘图标按当前角色动态切换（`icon.whale` / `icon.gpt` 内嵌资源）。
 - 实时跟随依据「当前前台窗口」的输入法状态：切到不同程序时才更新；若目标程序为标准 IMM32 输入法（微软拼音等）可正常读到；个别自绘/TSF 专用输入法、以管理员身份运行而本程序非管理员的窗口可能读不到状态，此时保持上一次角色。需要固定某一角色时点顶部手动标签即可。
+- 截图功能当前只做全屏多显示器并集捕获，不提供框选区域、单独窗口截取或延迟截图；截图保存到 `%LOCALAPPDATA%\CursorSkins\screenshots\`，并同时写入系统剪贴板。
 - 角色素材源自 Coopanion 内置资源二次合成，版权归原权利人所有，不在 Apache-2.0 授权范围内，仅限自用/内部分享；对外发布或商用前请先确认素材授权。
 
 ## 开源协议

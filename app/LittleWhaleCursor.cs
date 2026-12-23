@@ -255,8 +255,17 @@ namespace LittleWhaleCursor
         private static extern IntPtr ImmGetDefaultIMEWnd(IntPtr hWnd);
         [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern IntPtr SendMessageTimeoutPtr(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
 
         private const uint WM_IME_CONTROL = 0x0283;
+        private const int WM_HOTKEY = 0x0312;
+        private const uint MOD_ALT = 0x0001;
+        private const uint MOD_CONTROL = 0x0002;
+        private const uint MOD_SHIFT = 0x0004;
+        private const uint MOD_WIN = 0x0008;
         private const int IMC_GETCONVERSIONMODE = 0x0001;
         private const int IME_CMODE_NATIVE = 0x0001;   // 中文（母语）输入态；为 0 则是英文/字母数字态
         private const uint SMTO_ABORTIFHUNG = 0x0002;
@@ -317,16 +326,22 @@ namespace LittleWhaleCursor
         private NotifyIcon _tray;
         private ContextMenuStrip _trayMenu;
         private ToolStripMenuItem _miShow, _miAuto, _miWhale, _miGpt, _miApply, _miRestore, _miFolder, _miAutoStart, _miExit;
+        private ToolStripMenuItem _miScreenshot, _miScreenshotKey, _miScreenshotNow, _miScreenshotFolder;
         private Icon _icoWhale, _icoGpt, _fallbackIcon;
         private bool _reallyExit;
         private bool _trayHintShown;
         private bool _autoStart = true;
         private bool _startMinimized;
         private bool _allowShow;
+        private bool _screenshotEnabled;
+        private bool _screenshotHotkeyRegistered;
+        private string _screenshotHotkey = "Ctrl+Alt+S";
+        private const int ScreenshotHotkeyId = 0x9001;
 
         private string DataDir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CursorSkins"); } }
         private string PackDir(string pack) { return Path.Combine(Path.Combine(DataDir, "pack"), pack); }
         private string BackupPath { get { return Path.Combine(DataDir, "original.txt"); } }
+        private string ScreenshotDir { get { return Path.Combine(DataDir, "screenshots"); } }
 
         public MainForm()
         {
@@ -349,6 +364,7 @@ namespace LittleWhaleCursor
             _startMinimized = HasMinimizedArg();
             LoadMode();
             LoadAutoStart();
+            LoadScreenshotSettings();
             SyncAutostart();
             _inputPack = DetectSystemPack();   // 启动初值：系统 UI 语言；运行期由 PollInputLanguage 实时更新
             _pack = EffectivePack();
@@ -520,6 +536,287 @@ namespace LittleWhaleCursor
             UpdateTrayMenu();
             ShowBalloon("小鲸鱼 & GPT 光标", enabled ? "开机自启已开启：下次登录后将在托盘后台运行。" : "开机自启已关闭：下次登录不会自动启动。");
             if (Visible) Invalidate();
+        }
+
+        // ================================================================ 截图快捷键
+        private void LoadScreenshotSettings()
+        {
+            _screenshotEnabled = false;
+            _screenshotHotkey = "Ctrl+Alt+S";
+            try
+            {
+                using (RegistryKey k = Registry.CurrentUser.OpenSubKey(AppReg, false))
+                {
+                    if (k != null)
+                    {
+                        object v = k.GetValue("ScreenshotEnabled", null);
+                        if (v != null)
+                        {
+                            string s = v.ToString().Trim().ToLowerInvariant();
+                            _screenshotEnabled = !(s == "0" || s == "false" || s == "no" || s == "off" || s == "disabled");
+                        }
+                        object h = k.GetValue("ScreenshotHotkey", null);
+                        if (h != null)
+                        {
+                            uint mods, vk;
+                            if (TryParseHotkey(h.ToString(), out mods, out vk)) _screenshotHotkey = FormatHotkey(mods, vk);
+                        }
+                    }
+                }
+            }
+            catch { }
+            SaveScreenshotSettings();
+        }
+
+        private void SaveScreenshotSettings()
+        {
+            try
+            {
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(AppReg))
+                {
+                    if (k != null)
+                    {
+                        k.SetValue("ScreenshotEnabled", _screenshotEnabled ? 1 : 0, RegistryValueKind.DWord);
+                        k.SetValue("ScreenshotHotkey", _screenshotHotkey, RegistryValueKind.String);
+                    }
+                }
+            }
+            catch { }
+        }
+
+        private static bool TryParseHotkey(string text, out uint modifiers, out uint vk)
+        {
+            modifiers = 0; vk = 0;
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            Keys? mainKey = null;
+            foreach (string raw in text.Split('+', '-', '/'))
+            {
+                string token = raw.Trim().ToLowerInvariant();
+                if (token.Length == 0) continue;
+                if (token == "ctrl" || token == "control" || token == "ctrlkey") modifiers |= MOD_CONTROL;
+                else if (token == "alt" || token == "menu") modifiers |= MOD_ALT;
+                else if (token == "shift" || token == "shiftkey") modifiers |= MOD_SHIFT;
+                else if (token == "win" || token == "super" || token == "lwin" || token == "rwin") modifiers |= MOD_WIN;
+                else
+                {
+                    if (mainKey != null) return false;
+                    Keys key;
+                    if (!TryParseKey(token, out key)) return false;
+                    if (IsModifierKey(key)) return false;
+                    mainKey = key;
+                }
+            }
+            if (mainKey == null) return false;
+            vk = (uint)(int)mainKey.Value;
+            return true;
+        }
+
+        private static bool TryParseKey(string token, out Keys key)
+        {
+            key = Keys.None;
+            token = token.ToLowerInvariant();
+            if (token.Length == 1)
+            {
+                char c = token[0];
+                if (c >= 'a' && c <= 'z') { key = (Keys)(Keys.A + (c - 'a')); return true; }
+                if (c >= '0' && c <= '9') { key = (Keys)(Keys.D0 + (c - '0')); return true; }
+            }
+            if (token.StartsWith("numpad"))
+            {
+                string n = token.Substring(6);
+                if (n.Length == 1 && n[0] >= '0' && n[0] <= '9') { key = (Keys)(Keys.NumPad0 + (n[0] - '0')); return true; }
+            }
+            if (token.StartsWith("f") && token.Length >= 2 && token.Length <= 3)
+            {
+                int f;
+                if (int.TryParse(token.Substring(1), out f) && f >= 1 && f <= 12) { key = (Keys)(Keys.F1 + (f - 1)); return true; }
+            }
+            try
+            {
+                object parsed = Enum.Parse(typeof(Keys), token, true);
+                if (parsed != null) { key = (Keys)parsed; return key != Keys.None; }
+            }
+            catch { }
+            return false;
+        }
+
+        private static bool IsModifierKey(Keys key)
+        {
+            return key == Keys.Control || key == Keys.ControlKey || key == Keys.Alt || key == Keys.Menu ||
+                   key == Keys.Shift || key == Keys.ShiftKey || key == Keys.LWin || key == Keys.RWin;
+        }
+
+        private static string FormatHotkey(uint modifiers, uint vk)
+        {
+            List<string> parts = new List<string>();
+            if ((modifiers & MOD_CONTROL) != 0) parts.Add("Ctrl");
+            if ((modifiers & MOD_ALT) != 0) parts.Add("Alt");
+            if ((modifiers & MOD_SHIFT) != 0) parts.Add("Shift");
+            if ((modifiers & MOD_WIN) != 0) parts.Add("Win");
+            parts.Add(KeyName((Keys)(int)vk));
+            return string.Join("+", parts.ToArray());
+        }
+
+        private static string KeyName(Keys key)
+        {
+            if (key >= Keys.A && key <= Keys.Z) return key.ToString();
+            if (key >= Keys.D0 && key <= Keys.D9) return key.ToString().Substring(1);
+            if (key >= Keys.NumPad0 && key <= Keys.NumPad9) return "Num" + (key - Keys.NumPad0);
+            if (key >= Keys.F1 && key <= Keys.F12) return key.ToString();
+            switch (key)
+            {
+                case Keys.Space: return "Space";
+                case Keys.Enter: return "Enter";
+                case Keys.Tab: return "Tab";
+                case Keys.Escape: return "Esc";
+                case Keys.Back: return "Backspace";
+                case Keys.Delete: return "Del";
+                case Keys.Insert: return "Ins";
+                case Keys.Home: return "Home";
+                case Keys.End: return "End";
+                case Keys.PageUp: return "PgUp";
+                case Keys.PageDown: return "PgDn";
+                case Keys.Left: return "Left";
+                case Keys.Up: return "Up";
+                case Keys.Right: return "Right";
+                case Keys.Down: return "Down";
+                case Keys.PrintScreen: return "PrtSc";
+                case Keys.CapsLock: return "CapsLock";
+                default: return key.ToString();
+            }
+        }
+
+        private static bool TryParseHotkeyToKeys(string text, out Keys modifiers, out Keys key)
+        {
+            modifiers = Keys.None; key = Keys.None;
+            uint mods, vk;
+            if (!TryParseHotkey(text, out mods, out vk)) return false;
+            if ((mods & MOD_CONTROL) != 0) modifiers |= Keys.Control;
+            if ((mods & MOD_ALT) != 0) modifiers |= Keys.Alt;
+            if ((mods & MOD_SHIFT) != 0) modifiers |= Keys.Shift;
+            if ((mods & MOD_WIN) != 0) modifiers |= Keys.LWin;
+            key = (Keys)(int)vk;
+            return true;
+        }
+
+        private void UpdateScreenshotHotkey()
+        {
+            UnregisterScreenshotHotkey();
+            if (!_screenshotEnabled || !IsHandleCreated) return;
+            uint mods, vk;
+            if (!TryParseHotkey(_screenshotHotkey, out mods, out vk))
+            {
+                ShowBalloon("小鲸鱼 & GPT 光标", "截图快捷键格式无效，请重新设置。");
+                return;
+            }
+            if (RegisterHotKey(Handle, ScreenshotHotkeyId, mods, vk))
+            {
+                _screenshotHotkeyRegistered = true;
+            }
+            else
+            {
+                ShowBalloon("小鲸鱼 & GPT 光标", "截图快捷键已被其他程序占用，请换一个组合。");
+            }
+        }
+
+        private void UnregisterScreenshotHotkey()
+        {
+            if (_screenshotHotkeyRegistered)
+            {
+                try { UnregisterHotKey(Handle, ScreenshotHotkeyId); } catch { }
+                _screenshotHotkeyRegistered = false;
+            }
+        }
+
+        private void SetScreenshotEnabled(bool enabled)
+        {
+            _screenshotEnabled = enabled;
+            SaveScreenshotSettings();
+            UpdateScreenshotHotkey();
+            UpdateTrayMenu();
+            ShowBalloon("小鲸鱼 & GPT 光标", enabled ? "截图能力已开启：按 " + _screenshotHotkey + " 即可截图。" : "截图能力已关闭。");
+            if (Visible) Invalidate();
+        }
+
+        private void EditScreenshotHotkey()
+        {
+            Keys mods, key;
+            if (!TryParseHotkeyToKeys(_screenshotHotkey, out mods, out key)) { mods = Keys.None; key = Keys.S; }
+            using (HotkeyDialog dlg = new HotkeyDialog(mods, key))
+            {
+                if (dlg.ShowDialog(this) == DialogResult.OK && dlg.SelectedKey != Keys.None)
+                {
+                    _screenshotHotkey = HotkeyDialog.FormatKeys(dlg.SelectedModifiers, dlg.SelectedKey);
+                    SaveScreenshotSettings();
+                    UpdateScreenshotHotkey();
+                    UpdateTrayMenu();
+                    ShowBalloon("小鲸鱼 & GPT 光标", "截图快捷键已更新为 " + _screenshotHotkey + "。");
+                }
+            }
+        }
+
+        private static Rectangle VirtualScreenBounds()
+        {
+            Rectangle bounds = Rectangle.Empty;
+            foreach (Screen sc in Screen.AllScreens) bounds = Rectangle.Union(bounds, sc.Bounds);
+            if (bounds.IsEmpty) bounds = Screen.PrimaryScreen.Bounds;
+            return bounds;
+        }
+
+        private void CaptureScreenshot()
+        {
+            bool wasVisible = Visible;
+            try
+            {
+                Directory.CreateDirectory(ScreenshotDir);
+                Rectangle bounds = VirtualScreenBounds();
+                if (wasVisible) Hide();
+                Application.DoEvents();
+                System.Threading.Thread.Sleep(120);
+
+                using (Bitmap bmp = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format32bppArgb))
+                {
+                    using (Graphics g = Graphics.FromImage(bmp))
+                    {
+                        g.CopyFromScreen(bounds.X, bounds.Y, 0, 0, bmp.Size, CopyPixelOperation.SourceCopy);
+                    }
+                    string fileName = "截图_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + "_" + DateTime.Now.Millisecond.ToString("000") + ".png";
+                    string path = Path.Combine(ScreenshotDir, fileName);
+                    bmp.Save(path, ImageFormat.Png);
+                    try { Clipboard.SetImage(bmp); } catch { }
+
+                    _statusGood = true;
+                    _status = "截图已保存：" + path;
+                    ShowBalloon("小鲸鱼 & GPT 光标", "截图已保存并复制到剪贴板：" + path);
+                }
+            }
+            catch (Exception ex)
+            {
+                _statusGood = false;
+                _status = "截图失败：" + ex.Message;
+                try { System.IO.File.WriteAllText(Path.Combine(DataDir, "screenshot-error.txt"), ex.ToString(), new UTF8Encoding(false)); } catch { }
+                ShowBalloon("小鲸鱼 & GPT 光标", _status);
+            }
+            finally
+            {
+                if (wasVisible && !Visible) Show();
+            }
+            if (Visible) Invalidate();
+        }
+
+        private void OpenScreenshotFolder()
+        {
+            try
+            {
+                Directory.CreateDirectory(ScreenshotDir);
+                Process.Start("explorer.exe", "\"" + ScreenshotDir + "\"");
+            }
+            catch (Exception ex)
+            {
+                _statusGood = false;
+                _status = "无法打开截图文件夹：" + ex.Message;
+                if (Visible) Invalidate();
+            }
         }
 
         // 查询某窗口当前输入语言桶：1 = 中文输入态，0 = 英文/非中文输入态，-1 = 无法判断（保持上次状态）
@@ -1522,6 +1819,14 @@ namespace LittleWhaleCursor
             _miFolder.Click += delegate { OpenPackFolder(); };
             _miAutoStart = new ToolStripMenuItem("开机自启（后台常驻）");
             _miAutoStart.Click += delegate { SetAutoStart(!_autoStart); };
+            _miScreenshot = new ToolStripMenuItem("启用截图快捷键");
+            _miScreenshot.Click += delegate { SetScreenshotEnabled(!_screenshotEnabled); };
+            _miScreenshotKey = new ToolStripMenuItem("快捷键：Ctrl+Alt+S");
+            _miScreenshotKey.Click += delegate { EditScreenshotHotkey(); };
+            _miScreenshotNow = new ToolStripMenuItem("立即截图");
+            _miScreenshotNow.Click += delegate { CaptureScreenshot(); };
+            _miScreenshotFolder = new ToolStripMenuItem("打开截图文件夹");
+            _miScreenshotFolder.Click += delegate { OpenScreenshotFolder(); };
             _miExit = new ToolStripMenuItem("退出");
             _miExit.Click += delegate { ExitApplication(); };
 
@@ -1535,6 +1840,11 @@ namespace LittleWhaleCursor
             _trayMenu.Items.Add(_miRestore);
             _trayMenu.Items.Add(_miFolder);
             _trayMenu.Items.Add(_miAutoStart);
+            _trayMenu.Items.Add(new ToolStripSeparator());
+            _trayMenu.Items.Add(_miScreenshot);
+            _trayMenu.Items.Add(_miScreenshotKey);
+            _trayMenu.Items.Add(_miScreenshotNow);
+            _trayMenu.Items.Add(_miScreenshotFolder);
             _trayMenu.Items.Add(new ToolStripSeparator());
             _trayMenu.Items.Add(_miExit);
             _trayMenu.Opening += delegate { UpdateTrayMenu(); };
@@ -1561,6 +1871,12 @@ namespace LittleWhaleCursor
                 _miWhale.Checked = _mode == "whale";
                 _miGpt.Checked = _mode == "gpt";
                 if (_miAutoStart != null) _miAutoStart.Checked = _autoStart;
+                if (_miScreenshot != null)
+                {
+                    _miScreenshot.Checked = _screenshotEnabled;
+                    _miScreenshotKey.Text = "快捷键：" + _screenshotHotkey;
+                    _miScreenshotKey.Enabled = _screenshotEnabled;
+                }
                 _miApply.Text = "一键应用当前光标（" + PackLabel(_pack) + "）";
             }
             catch { }
@@ -1639,6 +1955,21 @@ namespace LittleWhaleCursor
             base.SetVisibleCore(value);
         }
 
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+            UpdateScreenshotHotkey();
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == WM_HOTKEY && m.WParam.ToInt32() == ScreenshotHotkeyId)
+            {
+                CaptureScreenshot();
+            }
+            base.WndProc(ref m);
+        }
+
         protected override void OnResize(EventArgs e)
         {
             base.OnResize(e);
@@ -1663,9 +1994,151 @@ namespace LittleWhaleCursor
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             _timer.Stop();
+            UnregisterScreenshotHotkey();
             try { if (_tray != null) { _tray.Visible = false; _tray.Dispose(); _tray = null; } } catch { }
             try { if (_trayMenu != null) { _trayMenu.Dispose(); _trayMenu = null; } } catch { }
             base.OnFormClosed(e);
+        }
+    }
+
+    internal class HotkeyDialog : Form
+    {
+        public Keys SelectedModifiers;
+        public Keys SelectedKey;
+        private Label _label;
+
+        public HotkeyDialog(Keys currentModifiers, Keys currentKey)
+        {
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            StartPosition = FormStartPosition.CenterScreen;
+            Text = "设置截图快捷键";
+            ClientSize = new Size(380, 180);
+            BackColor = Color.FromArgb(9, 13, 33);
+            ForeColor = Color.FromArgb(244, 246, 255);
+            Font = new Font("Microsoft YaHei UI", 12f, FontStyle.Regular, GraphicsUnit.Pixel);
+            KeyPreview = true;
+
+            SelectedModifiers = currentModifiers;
+            SelectedKey = currentKey;
+
+            Label title = new Label();
+            title.AutoSize = false;
+            title.Location = new Point(24, 24);
+            title.Size = new Size(332, 24);
+            title.Text = "按下想要使用的组合键；Esc 取消";
+            title.TextAlign = ContentAlignment.MiddleCenter;
+            Controls.Add(title);
+
+            _label = new Label();
+            _label.AutoSize = false;
+            _label.Location = new Point(24, 62);
+            _label.Size = new Size(332, 34);
+            _label.Font = new Font("Microsoft YaHei UI", 16f, FontStyle.Bold, GraphicsUnit.Pixel);
+            _label.TextAlign = ContentAlignment.MiddleCenter;
+            Controls.Add(_label);
+
+            Button ok = new Button();
+            ok.Text = "确定";
+            ok.Location = new Point(92, 122);
+            ok.Size = new Size(100, 34);
+            ok.DialogResult = DialogResult.OK;
+            Controls.Add(ok);
+
+            Button cancel = new Button();
+            cancel.Text = "取消";
+            cancel.Location = new Point(188, 122);
+            cancel.Size = new Size(100, 34);
+            cancel.DialogResult = DialogResult.Cancel;
+            Controls.Add(cancel);
+
+            AcceptButton = ok;
+            CancelButton = cancel;
+            RefreshLabel();
+
+            KeyDown += OnKeyDown;
+        }
+
+        private static bool IsModifier(Keys key)
+        {
+            return key == Keys.Control || key == Keys.ControlKey || key == Keys.Alt || key == Keys.Menu ||
+                   key == Keys.Shift || key == Keys.ShiftKey || key == Keys.LWin || key == Keys.RWin;
+        }
+
+        private void OnKeyDown(object sender, KeyEventArgs e)
+        {
+            e.SuppressKeyPress = true;
+            if (e.KeyCode == Keys.Escape)
+            {
+                DialogResult = DialogResult.Cancel;
+                Close();
+                return;
+            }
+            if (IsModifier(e.KeyCode))
+            {
+                SelectedModifiers = e.Modifiers;
+                SelectedKey = Keys.None;
+                RefreshLabel();
+                return;
+            }
+            SelectedModifiers = e.Modifiers;
+            SelectedKey = e.KeyCode;
+            DialogResult = DialogResult.OK;
+            Close();
+        }
+
+        private void RefreshLabel()
+        {
+            _label.Text = SelectedKey == Keys.None ? FormatModifiers(SelectedModifiers) : FormatKeys(SelectedModifiers, SelectedKey);
+        }
+
+        private static string FormatModifiers(Keys mods)
+        {
+            List<string> parts = new List<string>();
+            if ((mods & Keys.Control) != 0) parts.Add("Ctrl");
+            if ((mods & Keys.Alt) != 0) parts.Add("Alt");
+            if ((mods & Keys.Shift) != 0) parts.Add("Shift");
+            if ((mods & Keys.LWin) != 0 || (mods & Keys.RWin) != 0) parts.Add("Win");
+            return parts.Count == 0 ? "请按键" : string.Join("+", parts.ToArray()) + "+";
+        }
+
+        public static string FormatKeys(Keys mods, Keys key)
+        {
+            List<string> parts = new List<string>();
+            if ((mods & Keys.Control) != 0) parts.Add("Ctrl");
+            if ((mods & Keys.Alt) != 0) parts.Add("Alt");
+            if ((mods & Keys.Shift) != 0) parts.Add("Shift");
+            if ((mods & Keys.LWin) != 0 || (mods & Keys.RWin) != 0) parts.Add("Win");
+            parts.Add(KeyName(key));
+            return string.Join("+", parts.ToArray());
+        }
+
+        private static string KeyName(Keys key)
+        {
+            if (key >= Keys.A && key <= Keys.Z) return key.ToString();
+            if (key >= Keys.D0 && key <= Keys.D9) return key.ToString().Substring(1);
+            if (key >= Keys.NumPad0 && key <= Keys.NumPad9) return "Num" + (key - Keys.NumPad0);
+            if (key >= Keys.F1 && key <= Keys.F12) return key.ToString();
+            switch (key)
+            {
+                case Keys.Space: return "Space";
+                case Keys.Enter: return "Enter";
+                case Keys.Tab: return "Tab";
+                case Keys.Escape: return "Esc";
+                case Keys.Back: return "Backspace";
+                case Keys.Delete: return "Del";
+                case Keys.Insert: return "Ins";
+                case Keys.Home: return "Home";
+                case Keys.End: return "End";
+                case Keys.PageUp: return "PgUp";
+                case Keys.PageDown: return "PgDn";
+                case Keys.Left: return "Left";
+                case Keys.Up: return "Up";
+                case Keys.Right: return "Right";
+                case Keys.Down: return "Down";
+                case Keys.PrintScreen: return "PrtSc";
+                case Keys.CapsLock: return "CapsLock";
+                default: return key.ToString();
+            }
         }
     }
 }
