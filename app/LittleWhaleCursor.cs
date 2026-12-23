@@ -871,6 +871,12 @@ namespace LittleWhaleCursor
                 _status = "截图已复制到剪贴板（带标注）";
                 ShowBalloon("小鲸鱼 & GPT 光标", "截图已复制到剪贴板，可直接 Ctrl+V 粘贴。");
             }
+            else if (res.Pinned)
+            {
+                _statusGood = true;
+                _status = "截图已钉在桌面（可拖动移动 / 滚轮缩放 / 双击关闭）";
+                ShowBalloon("小鲸鱼 & GPT 光标", "截图已钉在桌面：拖动移动、滚轮缩放、右键菜单、双击关闭。");
+            }
             if (Visible) Invalidate();
         }
 
@@ -2257,6 +2263,7 @@ namespace LittleWhaleCursor
         public bool Canceled;
         public bool Copied;
         public bool Saved;
+        public bool Pinned;
         public string Path = "";
         public string Message = "";
     }
@@ -2276,7 +2283,7 @@ namespace LittleWhaleCursor
         private const int HitToolBase = 1;     // 1..9  工具
         private const int HitColorBase = 20;   // 20..25 颜色
         private const int HitWidthBase = 40;   // 40..42 线宽/字号
-        private const int HitUndo = 60, HitRedo = 61, HitCopy = 62, HitSave = 63, HitCancel = 64;
+        private const int HitUndo = 60, HitRedo = 61, HitCopy = 62, HitSave = 63, HitCancel = 64, HitPin = 65;
 
         private static readonly Color[] Palette = new Color[] {
             Color.FromArgb(255, 77, 79), Color.FromArgb(255, 217, 61), Color.FromArgb(77, 159, 255),
@@ -2318,7 +2325,7 @@ namespace LittleWhaleCursor
         private readonly Rectangle[] _toolRects = new Rectangle[ToolCount];
         private readonly Rectangle[] _colorRects = new Rectangle[ColorCount];
         private readonly Rectangle[] _widthRects = new Rectangle[WidthCount];
-        private Rectangle _btnUndo, _btnRedo, _btnCopy, _btnSave, _btnCancel;
+        private Rectangle _btnUndo, _btnRedo, _btnCopy, _btnSave, _btnPin, _btnCancel;
 
         private Rectangle _hintRect, _hintFullRect;
         private const string HintText = "拖拽框选截图区域    ·    双击或 Enter 全屏    ·    Esc 取消";
@@ -2406,7 +2413,7 @@ namespace LittleWhaleCursor
             w += 7 + 1 + 8;
             w += BarTool + BarGap + BarTool;
             w += 8;
-            w += BarActionW + 4 + BarActionW + 4 + BarCancelW;
+            w += BarActionW + 4 + BarActionW + 4 + BarActionW + 4 + BarCancelW;
             return w + BarPad * 2;
         }
 
@@ -2443,6 +2450,7 @@ namespace LittleWhaleCursor
             cx += 8;
             _btnCopy = new Rectangle(cx, cy, BarActionW, BarTool); cx += BarActionW + 4;
             _btnSave = new Rectangle(cx, cy, BarActionW, BarTool); cx += BarActionW + 4;
+            _btnPin = new Rectangle(cx, cy, BarActionW, BarTool); cx += BarActionW + 4;
             _btnCancel = new Rectangle(cx, cy, BarCancelW, BarTool);
         }
 
@@ -2656,6 +2664,15 @@ namespace LittleWhaleCursor
                     g.DrawPath(sb, sp);
                 TextRenderer.DrawText(g, "保存", f, _btnSave, Color.FromArgb(238, 241, 248), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
 
+                // 贴图（钉在桌面）
+                bool pinHover = _barHover == HitPin, pinPressed = _barPressed == HitPin;
+                if (pinHover || pinPressed)
+                    FillRounded(g, _btnPin, 8, Color.FromArgb(pinPressed ? 54 : 30, 255, 255, 255), Color.FromArgb(0, 0, 0, 0));
+                using (GraphicsPath pp = RoundRect(_btnPin, 8))
+                using (Pen pb = new Pen(Color.FromArgb(64, 255, 255, 255), 1f))
+                    g.DrawPath(pb, pp);
+                TextRenderer.DrawText(g, "贴图", f, _btnPin, Color.FromArgb(238, 241, 248), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+
                 // 取消
                 bool cancelHover = _barHover == HitCancel, cancelPressed = _barPressed == HitCancel;
                 if (cancelHover || cancelPressed)
@@ -2691,6 +2708,7 @@ namespace LittleWhaleCursor
             else if (_barHover == HitRedo) ax = _btnRedo.X + _btnRedo.Width / 2;
             else if (_barHover == HitCopy) ax = _btnCopy.X + _btnCopy.Width / 2;
             else if (_barHover == HitSave) ax = _btnSave.X + _btnSave.Width / 2;
+            else if (_barHover == HitPin) ax = _btnPin.X + _btnPin.Width / 2;
             else if (_barHover == HitCancel) ax = _btnCancel.X + _btnCancel.Width / 2;
 
             using (Font f = new Font("Microsoft YaHei UI", 12.5f, FontStyle.Regular, GraphicsUnit.Pixel))
@@ -2734,6 +2752,7 @@ namespace LittleWhaleCursor
                 case HitRedo: return "重做（Ctrl+Y）";
                 case HitCopy: return "复制到剪贴板并完成（Ctrl+C / Enter）";
                 case HitSave: return "保存 PNG 并复制到剪贴板（Ctrl+S）";
+                case HitPin: return "钉在桌面（贴图）· 留在屏幕上，可拖动 / 滚轮缩放 / 双击关闭（P）";
                 case HitCancel: return "取消截图（Esc）";
             }
             return null;
@@ -3162,6 +3181,7 @@ namespace LittleWhaleCursor
             if (_btnRedo.Contains(pt) && _redoStack.Count > 0) return HitRedo;
             if (_btnCopy.Contains(pt)) return HitCopy;
             if (_btnSave.Contains(pt)) return HitSave;
+            if (_btnPin.Contains(pt)) return HitPin;
             if (_btnCancel.Contains(pt)) return HitCancel;
             return HitNone;
         }
@@ -3175,6 +3195,7 @@ namespace LittleWhaleCursor
             if (hit == HitRedo) { Redo(); return; }
             if (hit == HitCopy) { FinishCopy(); return; }
             if (hit == HitSave) { FinishSave(); return; }
+            if (hit == HitPin) { FinishPin(); return; }
             if (hit == HitCancel) { FinishCancel(); return; }
         }
 
@@ -3766,6 +3787,7 @@ namespace LittleWhaleCursor
             {
                 if (k >= Keys.D1 && k <= Keys.D9) { SelectTool((int)(k - Keys.D1)); e.Handled = true; return; }
                 if (k >= Keys.NumPad1 && k <= Keys.NumPad9) { SelectTool((int)(k - Keys.NumPad1)); e.Handled = true; return; }
+                if (k == Keys.P) { e.Handled = true; e.SuppressKeyPress = true; FinishPin(); return; }
             }
         }
 
@@ -3860,6 +3882,36 @@ namespace LittleWhaleCursor
             }
         }
 
+        // 钉在桌面（贴图）：把选区 + 标注渲染成独立置顶浮窗，留在屏幕上，可拖动 / 滚轮缩放 / 双击关闭
+        private void FinishPin()
+        {
+            if (_textBox != null) CommitText();
+            if (!_hasSel) return;
+            Bitmap bmp = null;
+            PinForm pin = null;
+            try
+            {
+                bmp = RenderOutput();
+                Point loc = new Point(_bounds.X + _sel.X, _bounds.Y + _sel.Y);
+                pin = new PinForm(bmp, loc, _screenshotDir);
+                bmp = null; // 位图所有权交给贴图窗口
+                pin.Show();
+                ScreenshotResult res = new ScreenshotResult();
+                res.Pinned = true;
+                res.Message = "截图已钉在桌面";
+                Finish(res);
+                try { pin.Activate(); } catch { }
+            }
+            catch (Exception ex)
+            {
+                ShowToast("贴图失败：" + ex.Message);
+            }
+            finally
+            {
+                if (bmp != null) bmp.Dispose();
+            }
+        }
+
         private void FinishCancel()
         {
             if (_closingDone) return;
@@ -3905,6 +3957,300 @@ namespace LittleWhaleCursor
             _toastTimer.Stop();
             _toastTimer.Start();
             Invalidate();
+        }
+    }
+
+    // 桌面贴图（钉在桌面）：无边框置顶浮窗，显示截图 + 标注
+    // 交互：左键拖动移动 · 滚轮缩放（20%~600%）· 右键菜单（复制 / 保存 PNG / 缩放 / 关闭）· 双击或 Esc 关闭
+    internal class PinForm : Form
+    {
+        [DllImport("user32.dll")]
+        private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+        private readonly Bitmap _bmp;
+        private readonly string _screenshotDir;
+        private float _scale = 1f;
+        private bool _dragging;
+        private Point _dragStartScreen;
+        private Point _dragStartLoc;
+        private bool _hover;
+        private readonly ContextMenuStrip _menu;
+        private string _toast;
+        private Timer _toastTimer;
+
+        public PinForm(Bitmap bmp, Point screenLocation, string screenshotDir)
+        {
+            _bmp = bmp;
+            _screenshotDir = screenshotDir;
+            SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.Opaque, true);
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.Manual;
+            ShowInTaskbar = false;
+            TopMost = true;
+            AutoScaleMode = AutoScaleMode.None;
+            KeyPreview = true;
+            BackColor = Color.Black;
+            Text = "贴图";
+
+            _menu = new ContextMenuStrip();
+            _menu.Items.Add("复制图像 (Ctrl+C)", null, delegate { CopyImage(); });
+            _menu.Items.Add("保存为 PNG", null, delegate { SavePng(); });
+            _menu.Items.Add(new ToolStripSeparator());
+            _menu.Items.Add("放大", null, delegate { ZoomAtCenter(_scale * 1.1f); });
+            _menu.Items.Add("缩小", null, delegate { ZoomAtCenter(_scale / 1.1f); });
+            _menu.Items.Add("实际大小 (100%)", null, delegate { ZoomAtCenter(1f); });
+            _menu.Items.Add(new ToolStripSeparator());
+            _menu.Items.Add("关闭贴图 (Esc / 双击)", null, delegate { Close(); });
+            ContextMenuStrip = _menu;
+
+            _toastTimer = new Timer();
+            _toastTimer.Interval = 1300;
+            _toastTimer.Tick += delegate { _toastTimer.Stop(); _toast = null; Invalidate(); };
+
+            // 初始 1:1 放在原选区位置；若超出屏幕工作区则等比缩小适配
+            Rectangle wa = Screen.FromPoint(screenLocation).WorkingArea;
+            float fit = 1f;
+            if (bmp.Width > wa.Width * 0.92f) fit = Math.Min(fit, wa.Width * 0.92f / bmp.Width);
+            if (bmp.Height > wa.Height * 0.92f) fit = Math.Min(fit, wa.Height * 0.92f / bmp.Height);
+            _scale = fit;
+            int w = Math.Max(24, (int)Math.Round(bmp.Width * _scale));
+            int h = Math.Max(24, (int)Math.Round(bmp.Height * _scale));
+            int x = screenLocation.X, y = screenLocation.Y;
+            if (x + w > wa.Right - 8) x = wa.Right - 8 - w;
+            if (y + h > wa.Bottom - 8) y = wa.Bottom - 8 - h;
+            if (x < wa.Left + 8) x = wa.Left + 8;
+            if (y < wa.Top + 8) y = wa.Top + 8;
+            Bounds = new Rectangle(x, y, w, h);
+        }
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            try { SetForegroundWindow(Handle); Activate(); Focus(); } catch { }
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            try { if (_toastTimer != null) { _toastTimer.Stop(); _toastTimer.Dispose(); _toastTimer = null; } } catch { }
+            try { if (_menu != null) _menu.Dispose(); } catch { }
+            try { if (_bmp != null) _bmp.Dispose(); } catch { }
+            base.OnFormClosed(e);
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            // 完全自绘，避免闪烁
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            int W = ClientSize.Width, H = ClientSize.Height;
+            if (_bmp != null)
+            {
+                if (W == _bmp.Width && H == _bmp.Height)
+                {
+                    g.DrawImageUnscaled(_bmp, 0, 0);
+                }
+                else
+                {
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                    g.DrawImage(_bmp, new Rectangle(0, 0, W, H));
+                }
+            }
+            if (_hover)
+            {
+                using (Pen p = new Pen(Color.FromArgb(255, 110, 140, 255), 2f))
+                    g.DrawRectangle(p, 1, 1, W - 3, H - 3);
+            }
+            else
+            {
+                using (Pen p = new Pen(Color.FromArgb(70, 0, 0, 0), 1f))
+                    g.DrawRectangle(p, 0, 0, W - 1, H - 1);
+            }
+            PaintToast(g, W, H);
+        }
+
+        private void PaintToast(Graphics g, int W, int H)
+        {
+            if (string.IsNullOrEmpty(_toast)) return;
+            using (Font f = new Font("Microsoft YaHei UI", 12.5f, FontStyle.Regular, GraphicsUnit.Pixel))
+            {
+                Size sz = TextRenderer.MeasureText(_toast, f);
+                int w = sz.Width + 24, h = 30;
+                int x = (W - w) / 2, y = H - h - 12;
+                if (x < 4) x = 4;
+                if (y < 4) y = 4;
+                using (GraphicsPath path = RoundRectLocal(new RectangleF(x, y, w, h), 8f))
+                using (SolidBrush b = new SolidBrush(Color.FromArgb(238, 14, 16, 22)))
+                using (Pen p = new Pen(Color.FromArgb(70, 255, 255, 255), 1f))
+                {
+                    g.FillPath(b, path);
+                    g.DrawPath(p, path);
+                }
+                TextRenderer.DrawText(g, _toast, f, new Rectangle(x, y, w, h), Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            }
+        }
+
+        private static GraphicsPath RoundRectLocal(RectangleF r, float radius)
+        {
+            GraphicsPath p = new GraphicsPath();
+            float d = radius * 2f;
+            if (d > r.Width) d = r.Width;
+            if (d > r.Height) d = r.Height;
+            p.AddArc(r.X, r.Y, d, d, 180, 90);
+            p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+            p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+            p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+            p.CloseFigure();
+            return p;
+        }
+
+        private void ShowToast(string msg)
+        {
+            _toast = msg;
+            _toastTimer.Stop();
+            _toastTimer.Start();
+            Invalidate();
+        }
+
+        // ---------------------------------------------------------------- 移动 / 缩放 / 关闭
+        protected override void OnMouseEnter(EventArgs e)
+        {
+            _hover = true;
+            Invalidate();
+            base.OnMouseEnter(e);
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            _hover = false;
+            Invalidate();
+            base.OnMouseLeave(e);
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button == MouseButtons.Left)
+            {
+                _dragging = true;
+                _dragStartScreen = Cursor.Position;
+                _dragStartLoc = Location;
+                Capture = true;
+            }
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            if (_dragging)
+            {
+                Point p = Cursor.Position;
+                Location = new Point(_dragStartLoc.X + p.X - _dragStartScreen.X, _dragStartLoc.Y + p.Y - _dragStartScreen.Y);
+            }
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            if (e.Button == MouseButtons.Left)
+            {
+                _dragging = false;
+                Capture = false;
+            }
+        }
+
+        protected override void OnMouseDoubleClick(MouseEventArgs e)
+        {
+            base.OnMouseDoubleClick(e);
+            if (e.Button == MouseButtons.Left) Close();
+        }
+
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            base.OnMouseWheel(e);
+            float factor = e.Delta > 0 ? 1.1f : (1f / 1.1f);
+            ZoomAt(Cursor.Position, _scale * factor);
+        }
+
+        private void ZoomAtCenter(float newScale)
+        {
+            ZoomAt(new Point(Left + Width / 2, Top + Height / 2), newScale);
+        }
+
+        // 以屏幕锚点（通常为鼠标位置）为中心缩放，锚点下的画面内容保持不动
+        private void ZoomAt(Point screenAnchor, float newScale)
+        {
+            if (_bmp == null) return;
+            if (newScale < 0.2f) newScale = 0.2f;
+            if (newScale > 6f) newScale = 6f;
+            if (Math.Abs(newScale - _scale) < 0.001f) return;
+            float imgX = (screenAnchor.X - Left) / _scale;
+            float imgY = (screenAnchor.Y - Top) / _scale;
+            int nw = Math.Max(24, (int)Math.Round(_bmp.Width * newScale));
+            int nh = Math.Max(24, (int)Math.Round(_bmp.Height * newScale));
+            _scale = newScale;
+            int nx = (int)Math.Round(screenAnchor.X - imgX * newScale);
+            int ny = (int)Math.Round(screenAnchor.Y - imgY * newScale);
+            Bounds = new Rectangle(nx, ny, nw, nh);
+            Invalidate();
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+            if (e.KeyCode == Keys.Escape)
+            {
+                e.Handled = true;
+                Close();
+            }
+            else if (e.Control && e.KeyCode == Keys.C)
+            {
+                e.Handled = true;
+                CopyImage();
+            }
+        }
+
+        // ---------------------------------------------------------------- 复制 / 保存
+        private void CopyImage()
+        {
+            if (_bmp == null) return;
+            for (int i = 0; i < 4; i++)
+            {
+                try
+                {
+                    Clipboard.SetImage(_bmp);
+                    ShowToast("已复制到剪贴板");
+                    return;
+                }
+                catch
+                {
+                    try { System.Threading.Thread.Sleep(40); } catch { }
+                }
+            }
+            ShowToast("剪贴板被占用，请稍后再试");
+        }
+
+        private void SavePng()
+        {
+            if (_bmp == null) return;
+            try
+            {
+                string dir = string.IsNullOrEmpty(_screenshotDir)
+                    ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CursorSkins", "screenshots")
+                    : _screenshotDir;
+                Directory.CreateDirectory(dir);
+                string fileName = "贴图_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + "_" + DateTime.Now.Millisecond.ToString("000") + ".png";
+                string path = Path.Combine(dir, fileName);
+                _bmp.Save(path, ImageFormat.Png);
+                ShowToast("已保存：" + fileName);
+            }
+            catch (Exception ex)
+            {
+                ShowToast("保存失败：" + ex.Message);
+            }
         }
     }
 }
