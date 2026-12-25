@@ -235,6 +235,8 @@ namespace LittleWhaleCursor
         private static extern IntPtr CopyIcon(IntPtr hIcon);
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool SetSystemCursor(IntPtr hcur, uint id);
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool DestroyIcon(IntPtr hIcon);
         [DllImport("user32.dll")]
         private static extern bool ReleaseCapture();
         [DllImport("user32.dll")]
@@ -387,15 +389,22 @@ namespace LittleWhaleCursor
             Cursor initArrow = SkinArrowCursor();
             if (initArrow != null) Cursor = initArrow;
 
-            _timer.Interval = 45;
+            _timer.Interval = HiddenTickMs;
             _timer.Tick += delegate { OnTick(); };
             _timer.Start();
         }
 
+        // 刷新节拍：窗口可见时对齐预览动画 12fps（原先固定 45ms≈22fps，有近一半是重复重绘）；
+        // 收起到托盘时只做低频输入态轮询，不再空转重绘。
+        private const int VisibleTickMs = 80;
+        private const int HiddenTickMs = 150;
+
         private void OnTick()
         {
             long now = _clock.ElapsedMilliseconds;
-            if (now - _lastLangPollMs >= 120)
+            int want = Visible ? VisibleTickMs : HiddenTickMs;
+            if (_timer.Interval != want) _timer.Interval = want;
+            if (now - _lastLangPollMs >= 100)
             {
                 _lastLangPollMs = now;
                 PollInputLanguage();
@@ -1155,6 +1164,9 @@ namespace LittleWhaleCursor
         }
 
         // 通过 SetSystemCursor 立即替换当前会话的系统光标（SPI_SETCURSORS 单独调用在部分系统上不生效）
+        // 句柄纪律：LoadCursorFromFile 得到的 h 只用于复制，用完必须 DestroyIcon；
+        // CopyIcon 得到的 hc 交给 SetSystemCursor，成功时由系统销毁，失败时由这里回收。
+        // （旧实现两者都不释放，每次切换泄漏 144 GDI + 51 USER，约 69 次切换耗尽 10000 上限）
         private int ApplySystemCursorsToCurrentSession(string pk)
         {
             int n = 0;
@@ -1165,15 +1177,21 @@ namespace LittleWhaleCursor
                 if (id == 0) continue;
                 string path = Path.Combine(dir, s.File);
                 if (!System.IO.File.Exists(path)) continue;
+                IntPtr h = IntPtr.Zero, hc = IntPtr.Zero;
                 try
                 {
-                    IntPtr h = LoadCursorFromFile(path);
+                    h = LoadCursorFromFile(path);
                     if (h == IntPtr.Zero) continue;
-                    IntPtr hc = CopyIcon(h);
+                    hc = CopyIcon(h);
                     if (hc == IntPtr.Zero) continue;
-                    if (SetSystemCursor(hc, id)) n++;
+                    if (SetSystemCursor(hc, id)) { n++; hc = IntPtr.Zero; }   // 所有权已交给系统
                 }
                 catch { }
+                finally
+                {
+                    if (hc != IntPtr.Zero) { try { DestroyIcon(hc); } catch { } }
+                    if (h != IntPtr.Zero) { try { DestroyIcon(h); } catch { } }
+                }
             }
             return n;
         }
@@ -1407,11 +1425,40 @@ namespace LittleWhaleCursor
             g.CompositingQuality = CompositingQuality.HighQuality;
             _p = DefOf(_pack);
 
-            DrawBackground(g);
+            Bitmap bg = BackgroundLayer();
+            if (bg != null) g.DrawImageUnscaled(bg, 0, 0);
+            else DrawBackground(g);
             DrawHeader(g);
             DrawGrid(g);
             DrawTrial(g);
             DrawRight(g);
+        }
+
+        // 背景层（渐变 + 三处大光晕 + 装饰圆点）只与角色包有关、与交互无关，
+        // 预渲染成一张位图缓存，每帧只做一次 1:1 拷贝，避免每帧重复跑大面积 GDI+ 渐变/光晕填充。
+        private Bitmap _bgLayer;
+        private string _bgLayerPack;
+
+        private Bitmap BackgroundLayer()
+        {
+            if (_bgLayer != null && _bgLayerPack == _pack) return _bgLayer;
+            try
+            {
+                if (_bgLayer != null) { _bgLayer.Dispose(); _bgLayer = null; }
+                _p = DefOf(_pack);
+                Bitmap bmp = new Bitmap(CW, CH, PixelFormat.Format32bppPArgb);
+                using (Graphics g = Graphics.FromImage(bmp))
+                {
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                    g.CompositingQuality = CompositingQuality.HighQuality;
+                    DrawBackground(g);
+                }
+                _bgLayer = bmp;
+                _bgLayerPack = _pack;
+            }
+            catch { _bgLayer = null; }
+            return _bgLayer;
         }
 
         private void DrawBackground(Graphics g)
@@ -2073,6 +2120,7 @@ namespace LittleWhaleCursor
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             _timer.Stop();
+            try { if (_bgLayer != null) { _bgLayer.Dispose(); _bgLayer = null; } } catch { }
             UnregisterScreenshotHotkey();
             try { if (_annotOverlay != null && !_annotOverlay.IsDisposed) _annotOverlay.Close(); } catch { }
             _annotOverlay = null;

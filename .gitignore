@@ -1,6 +1,9 @@
 # 编译产物（可由源码重新生成，仅保留 out/pack、out/ui、icon.ico、manifest_full.json）
 build/out/*.exe
 
+# 修改前的本地备份
+build/backup/
+
 # 进程与临时文件
 build/*.pid
 build/app.pid
