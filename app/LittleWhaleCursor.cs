@@ -394,9 +394,9 @@ namespace LittleWhaleCursor
             _timer.Start();
         }
 
-        // 刷新节拍：窗口可见时对齐预览动画 12fps（原先固定 45ms≈22fps，有近一半是重复重绘）；
+        // 刷新节拍：窗口可见时对齐预览动画 12fps（83.3ms/帧，取 84ms 使每个节拍正好前进一帧）；
         // 收起到托盘时只做低频输入态轮询，不再空转重绘。
-        private const int VisibleTickMs = 80;
+        private const int VisibleTickMs = 84;
         private const int HiddenTickMs = 150;
 
         private void OnTick()
@@ -1425,6 +1425,50 @@ namespace LittleWhaleCursor
             g.CompositingQuality = CompositingQuality.HighQuality;
             _p = DefOf(_pack);
 
+            // 静止层整帧缓存：界面交互状态（包/模式/已应用/选中/悬停/按下/状态文字）没变时整窗只画一次并缓存，
+            // 每帧只贴缓存 + 重画真正在动的区域（12fps 动画缩略图 / 选中动画大预览）。
+            string sig = FrameSignature();
+            if (_frameCache == null || _frameSig != sig)
+            {
+                try
+                {
+                    if (_frameCache == null) _frameCache = new Bitmap(CW, CH, PixelFormat.Format32bppPArgb);
+                    using (Graphics fg = Graphics.FromImage(_frameCache))
+                    {
+                        fg.SmoothingMode = SmoothingMode.AntiAlias;
+                        fg.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                        fg.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                        fg.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+                        fg.CompositingQuality = CompositingQuality.HighQuality;
+                        PaintStaticLayer(fg);
+                    }
+                    _frameSig = sig;
+                }
+                catch { _frameCache = null; _frameSig = null; }
+            }
+
+            if (_frameCache == null) { PaintStaticLayer(g); return; }
+
+            g.DrawImageUnscaled(_frameCache, 0, 0);
+            for (int i = 0; i < _slots.Count; i++)
+            {
+                if (_slots[i].Kind != "ani") continue;
+                GraphicsState st = g.Save();
+                g.SetClip(Rectangle.Inflate(_cardRects[i], 8, 8));
+                DrawCard(g, i);
+                g.Restore(st);
+            }
+            if (_slots[_selected].Kind == "ani")
+            {
+                GraphicsState st = g.Save();
+                g.SetClip(new Rectangle(RX, GY, RW, 300));
+                DrawPreviewCard(g);
+                g.Restore(st);
+            }
+        }
+
+        private void PaintStaticLayer(Graphics g)
+        {
             Bitmap bg = BackgroundLayer();
             if (bg != null) g.DrawImageUnscaled(bg, 0, 0);
             else DrawBackground(g);
@@ -1433,6 +1477,17 @@ namespace LittleWhaleCursor
             DrawTrial(g);
             DrawRight(g);
         }
+
+        // 影响静止层内容的所有状态签名；任何一项变了就重建整帧缓存
+        private string FrameSignature()
+        {
+            int blinkBit = (_trialHover == "06" && ((_clock.ElapsedMilliseconds / 530) % 2 == 0)) ? 1 : 0;
+            return string.Concat(_pack, "|", _mode, "|", _appliedPack ?? "-", "|", _selected, "|", _hoverCard, "|", _hoverBtn, "|", _pressedBtn, "|", _hoverTab,
+                "|", _hoverClose ? "1" : "0", _hoverMin ? "1" : "0", "|", _trialHover ?? "-", "|", _statusGood ? "1" : "0", "|", _status, "|", blinkBit);
+        }
+
+        private Bitmap _frameCache;
+        private string _frameSig;
 
         // 背景层（渐变 + 三处大光晕 + 装饰圆点）只与角色包有关、与交互无关，
         // 预渲染成一张位图缓存，每帧只做一次 1:1 拷贝，避免每帧重复跑大面积 GDI+ 渐变/光晕填充。
@@ -1459,6 +1514,14 @@ namespace LittleWhaleCursor
             }
             catch { _bgLayer = null; }
             return _bgLayer;
+        }
+
+        // 收起到托盘后不再绘制：释放整帧缓存与背景缓存（各一张 1140×752 位图），
+        // 回到托盘常驻态只保留必需的内存；下次显示时按当前状态自动重建。
+        private void ReleasePaintCaches()
+        {
+            try { if (_frameCache != null) { _frameCache.Dispose(); _frameCache = null; _frameSig = null; } } catch { }
+            try { if (_bgLayer != null) { _bgLayer.Dispose(); _bgLayer = null; _bgLayerPack = null; } } catch { }
         }
 
         private void DrawBackground(Graphics g)
@@ -1572,12 +1635,16 @@ namespace LittleWhaleCursor
 
         private void DrawGrid(Graphics g)
         {
-            for (int i = 0; i < _slots.Count; i++)
-            {
-                Slot s = _slots[i];
-                RectangleF r = _cardRects[i];
-                bool sel = i == _selected;
-                bool hov = i == _hoverCard;
+            for (int i = 0; i < _slots.Count; i++) DrawCard(g, i);
+        }
+
+        // 单张卡片（含底板、缩略图、热点、文案、动态角标）；动画卡片每帧只重画自己这块矩形
+        private void DrawCard(Graphics g, int i)
+        {
+            Slot s = _slots[i];
+            RectangleF r = _cardRects[i];
+            bool sel = i == _selected;
+            bool hov = i == _hoverCard;
                 if (sel)
                 {
                     FillRoundGrad(g, new RectangleF(r.X - 2, r.Y - 2, r.Width + 4, r.Height + 4), 19, _p.SelGlowFill, _p.SelGlowFill, 90);
@@ -1616,7 +1683,6 @@ namespace LittleWhaleCursor
                     FillRound(g, bg, 9, Color.FromArgb(250, 255, 202, 104));
                     DrawTextC(g, _p.BadgeAni, bg.X + 20, bg.Y + 9.5f, 9.5f, FontStyle.Bold, Color.FromArgb(45, 34, 10), StringAlignment.Center);
                 }
-            }
         }
 
         private void DrawTrial(Graphics g)
@@ -1659,7 +1725,7 @@ namespace LittleWhaleCursor
             DrawTextLeft(g, _p.TrialNote2, 46, 698, 11f, FontStyle.Regular, _p.NoteCol);
         }
 
-        private void DrawRight(Graphics g)
+        private void DrawPreviewCard(Graphics g)
         {
             Slot s = _slots[_selected];
 
@@ -1691,6 +1757,12 @@ namespace LittleWhaleCursor
                     using (SolidBrush b = new SolidBrush(dc)) g.FillEllipse(b, x0 + i * (dotW + gap), GY + 280, dotW, dotW);
                 }
             }
+        }
+
+        private void DrawRight(Graphics g)
+        {
+            DrawPreviewCard(g);
+            Slot s = _slots[_selected];
 
             // 信息卡
             RectangleF inf = new RectangleF(RX, 416, RW, 110);
@@ -2043,6 +2115,7 @@ namespace LittleWhaleCursor
         {
             if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
             Hide();
+            ReleasePaintCaches();
             if (!_trayHintShown && _tray != null)
             {
                 _trayHintShown = true;
@@ -2120,6 +2193,7 @@ namespace LittleWhaleCursor
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             _timer.Stop();
+            try { if (_frameCache != null) { _frameCache.Dispose(); _frameCache = null; } } catch { }
             try { if (_bgLayer != null) { _bgLayer.Dispose(); _bgLayer = null; } } catch { }
             UnregisterScreenshotHotkey();
             try { if (_annotOverlay != null && !_annotOverlay.IsDisposed) _annotOverlay.Close(); } catch { }
